@@ -100,6 +100,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import fr.purestudio.horizon.BuildConfig
+import fr.purestudio.horizon.R
 import fr.purestudio.horizon.data.BgMode
 import fr.purestudio.horizon.data.CityResult
 import fr.purestudio.horizon.data.ClockTap
@@ -214,22 +215,24 @@ private fun launcherApps(ctx: Context): List<AppEntry> {
         .sortedBy { it.label.lowercase(Locale.FRANCE) }
 }
 
-private val STEP_ICONS = listOf("👟", "🚶", "🏃", "🥾", "🔥", "⚡", "👣")
+private val STEP_COLORS = listOf(
+    0xFFFFFFFF, 0xFFE46A2E, 0xFFFFC83D, 0xFF5AB4FF, 0xFF4ADE80, 0xFFF472B6, 0xFFA78BFA, 0xFF1B1F27
+).map { it.toInt() }
 private val TEXT_COLORS = listOf(
     0xFFFFFFFF, 0xFF9E9E9E, 0xFFFFD978, 0xFF8FD6F8, 0xFF9BE7B5, 0xFFFDAEBB, 0xFFE46A2E, 0xFF1B1F27
 ).map { it.toInt() }
 
-private enum class Page(val emoji: String, val title: String) {
-    DETAIL("🌤️", "Météo détaillée"),
-    APPEARANCE("🎨", "Apparence"),
-    CONTENT("🧩", "Éléments affichés"),
-    WEATHER("🌤️", "Météo & prévisions"),
-    CLOCK("🕒", "Heure & date"),
-    ICONS("✨", "Icônes"),
-    STEPS("👣", "Podomètre"),
-    LOCATION("📍", "Localisation"),
-    ACTIONS("👆", "Actions au clic"),
-    SYSTEM("⚙️", "Système & mises à jour")
+private enum class Page(val icon: Int, val title: String) {
+    DETAIL(R.drawable.ic_s_weather, "Météo détaillée"),
+    APPEARANCE(R.drawable.ic_s_appearance, "Apparence"),
+    CONTENT(R.drawable.ic_s_layout, "Éléments affichés"),
+    WEATHER(R.drawable.ic_s_chart, "Météo & prévisions"),
+    CLOCK(R.drawable.ic_s_clock, "Heure & date"),
+    ICONS(R.drawable.ic_s_shapes, "Icônes"),
+    STEPS(R.drawable.ic_s_steps, "Podomètre"),
+    LOCATION(R.drawable.ic_s_pin, "Localisation"),
+    ACTIONS(R.drawable.ic_s_tap, "Actions au clic"),
+    SYSTEM(R.drawable.ic_s_system, "Système & mises à jour")
 }
 
 private fun hhmm(millis: Long): String =
@@ -253,7 +256,7 @@ fun SettingsScreen(initialKind: WidgetKind, resumeTick: MutableIntState, openDet
     var showPreview by remember { mutableStateOf(true) }
     var confirmReset by remember { mutableStateOf(false) }
     val uiPrefs = remember { ctx.getSharedPreferences("horizon_ui", Context.MODE_PRIVATE) }
-    var whatsNew by remember { mutableStateOf(uiPrefs.getString("whats_new", "") != "1.1") }
+    var whatsNew by remember { mutableStateOf(uiPrefs.getString("whats_new", "") != "1.1b") }
     LaunchedEffect(openDetail.value) {
         if (openDetail.value) {
             page = Page.DETAIL
@@ -275,7 +278,7 @@ fun SettingsScreen(initialKind: WidgetKind, resumeTick: MutableIntState, openDet
             WidgetUpdater.updateAll(ctx)
             refreshing = false
             tick++
-            toast(ctx, err ?: "Météo actualisée ✓")
+            toast(ctx, err ?: "Météo actualisée")
         }
     }
 
@@ -288,7 +291,7 @@ fun SettingsScreen(initialKind: WidgetKind, resumeTick: MutableIntState, openDet
         if (old.autoUpdate != draft.autoUpdate) Updater.schedule(ctx, draft.autoUpdate)
         val needRefresh = old.source != draft.source || old.locationMode != draft.locationMode ||
                 old.manualLat != draft.manualLat || old.manualLon != draft.manualLon
-        if (needRefresh) doRefresh() else toast(ctx, "Widget mis à jour ✓")
+        if (needRefresh) doRefresh() else toast(ctx, "Widget mis à jour")
         onApplied()
     }
 
@@ -359,7 +362,8 @@ fun SettingsScreen(initialKind: WidgetKind, resumeTick: MutableIntState, openDet
                     IconButton(onClick = { page = null }) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Retour")
                     }
-                    Text("${current.emoji}  ${current.title}", fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                    Icon(painterResource(current.icon), contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(24.dp))
+                    Text(current.title, fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f).padding(start = 10.dp))
                 } else {
                     Column(Modifier.weight(1f).padding(start = 12.dp)) {
                         Text("Horizon", fontSize = 30.sp, fontWeight = FontWeight.Bold)
@@ -401,14 +405,14 @@ fun SettingsScreen(initialKind: WidgetKind, resumeTick: MutableIntState, openDet
                         item {
                             Column(Modifier.padding(horizontal = 16.dp)) {
                                 ButtonRow {
-                                    TonalButton("➕ Ajouter à l'accueil", Modifier.weight(1f)) {
+                                    TonalButton("Ajouter à l'accueil", Modifier.weight(1f)) {
                                         val mgr = AppWidgetManager.getInstance(ctx)
                                         val cls = WidgetUpdater.providers.getValue(kind)
                                         if (mgr.isRequestPinAppWidgetSupported) {
                                             mgr.requestPinAppWidget(ComponentName(ctx, cls), null, null)
                                         } else toast(ctx, "Ajoutez le widget depuis l'écran d'accueil (appui long → Widgets)")
                                     }
-                                    TonalButton(if (refreshing) "Actualisation…" else "↻ Actualiser", Modifier.weight(1f), enabled = !refreshing) {
+                                    TonalButton(if (refreshing) "Actualisation…" else "Actualiser", Modifier.weight(1f), enabled = !refreshing) {
                                         doRefresh()
                                     }
                                 }
@@ -444,7 +448,7 @@ fun SettingsScreen(initialKind: WidgetKind, resumeTick: MutableIntState, openDet
                                     Page.WEATHER to "${draft.forecastMode.label.substringBefore(" (")} · ${draft.source.label.substringBefore(" (").substringBefore(" —")}",
                                     Page.LOCATION to if (draft.locationMode == LocationMode.MANUAL && draft.manualName.isNotBlank()) draft.manualName
                                     else "GPS · ${Repository.locationName(ctx, draft)}",
-                                    Page.STEPS to if (draft.showSteps) "Affiché · ${draft.stepsIcon}" else "Masqué"
+                                    Page.STEPS to if (draft.showSteps) "Affiché" else "Masqué"
                                 )
                             ) { page = it }
                         }
@@ -474,6 +478,16 @@ fun SettingsScreen(initialKind: WidgetKind, resumeTick: MutableIntState, openDet
                                         FilterChip(selected = false, onClick = { draft = apply(draft) }, label = { Text(name) })
                                     }
                                 }
+                            }
+                        }
+                        item {
+                            SectionCard("Animations") {
+                                SwitchRow(
+                                    "Widget animé",
+                                    draft.animate,
+                                    "Étoiles qui scintillent, pluie, neige, nuages, ligne d'infos qui défile. Désactivez pour économiser un peu de batterie."
+                                ) { draft = draft.copy(animate = it) }
+                                Hint("Avec le fond « Météo dynamique », le ciel suit aussi l'heure : course du soleil, aube, crépuscule.")
                             }
                         }
                         item {
@@ -571,11 +585,11 @@ fun SettingsScreen(initialKind: WidgetKind, resumeTick: MutableIntState, openDet
                     // ================= ELEMENTS AFFICHES =================
                     Page.CONTENT -> item {
                         SectionCard("Ce que montre le widget", "Activez ou masquez chaque élément.") {
-                            SwitchRow("📅  Date", draft.showDate) { draft = draft.copy(showDate = it) }
-                            SwitchRow("📍  Nom de la ville", draft.showCity) { draft = draft.copy(showCity = it) }
-                            SwitchRow("🌡️  Min / max du jour", draft.showMinMax) { draft = draft.copy(showMinMax = it) }
-                            SwitchRow("☁️  Condition (Ensoleillé…)", draft.showCondition, "Widget 4×3") { draft = draft.copy(showCondition = it) }
-                            SwitchRow("💡  Ligne d'infos", draft.showDetails, "Widget 4×3 · résumé intelligent, ressenti, UV…") { draft = draft.copy(showDetails = it) }
+                            SwitchRow("Date", draft.showDate) { draft = draft.copy(showDate = it) }
+                            SwitchRow("Nom de la ville", draft.showCity) { draft = draft.copy(showCity = it) }
+                            SwitchRow("Min / max du jour", draft.showMinMax) { draft = draft.copy(showMinMax = it) }
+                            SwitchRow("Condition (Ensoleillé…)", draft.showCondition, "Widget 4×3") { draft = draft.copy(showCondition = it) }
+                            SwitchRow("Ligne d'infos", draft.showDetails, "Widget 4×3 · résumé intelligent, ressenti, UV…") { draft = draft.copy(showDetails = it) }
                             if (draft.showDetails) {
                                 val chosen = InfoItem.parse(draft.infoItems)
                                 Hint("Contenu de la ligne (3 éléments conseillés) :")
@@ -592,15 +606,15 @@ fun SettingsScreen(initialKind: WidgetKind, resumeTick: MutableIntState, openDet
                                     }
                                 }
                             }
-                            SwitchRow("👣  Podomètre", draft.showSteps, "Widgets 4×2 et 4×3") { draft = draft.copy(showSteps = it) }
+                            SwitchRow("Podomètre", draft.showSteps, "Widgets 4×2 et 4×3") { draft = draft.copy(showSteps = it) }
                             SwitchRow(
-                                "📊  Prévisions",
+                                "Prévisions",
                                 draft.forecastMode != ForecastMode.HIDDEN,
                                 "Widgets 4×2 et 4×3 · réglages dans Météo & prévisions"
                             ) { on ->
                                 draft = draft.copy(forecastMode = if (on) ForecastMode.HOURLY else ForecastMode.HIDDEN)
                             }
-                            SwitchRow("⋯  Raccourci discret vers les réglages", draft.showSettingsShortcut) { draft = draft.copy(showSettingsShortcut = it) }
+                            SwitchRow("Raccourci discret vers les réglages", draft.showSettingsShortcut) { draft = draft.copy(showSettingsShortcut = it) }
                         }
                     }
 
@@ -626,7 +640,7 @@ fun SettingsScreen(initialKind: WidgetKind, resumeTick: MutableIntState, openDet
                         item {
                             SectionCard("Alertes") {
                                 SwitchRow(
-                                    "☔  Alerte pluie",
+                                    "Alerte pluie",
                                     draft.rainAlert,
                                     "Notification quand la pluie, la neige ou l'orage arrive dans les 2 heures"
                                 ) {
@@ -658,7 +672,7 @@ fun SettingsScreen(initialKind: WidgetKind, resumeTick: MutableIntState, openDet
                                 ChipRow(listOf(15, 30, 60, 120, 180), draft.refreshMinutes, { if (it < 60) "$it min" else "${it / 60} h" }) {
                                     draft = draft.copy(refreshMinutes = it)
                                 }
-                                TonalButton(if (refreshing) "Actualisation…" else "↻ Actualiser maintenant", enabled = !refreshing) { doRefresh() }
+                                TonalButton(if (refreshing) "Actualisation…" else "Actualiser maintenant", enabled = !refreshing) { doRefresh() }
                             }
                         }
                     }
@@ -696,7 +710,7 @@ fun SettingsScreen(initialKind: WidgetKind, resumeTick: MutableIntState, openDet
                             val ph = remember(resumed) { Insights.moonPhase() }
                             SectionCard("Lune") {
                                 SwitchRow(
-                                    "🌙  Phase de lune réelle",
+                                    "Phase de lune réelle",
                                     draft.realMoon,
                                     "Par nuit claire, la lune du widget suit sa vraie phase (icônes en couleur)"
                                 ) { draft = draft.copy(realMoon = it) }
@@ -710,7 +724,6 @@ fun SettingsScreen(initialKind: WidgetKind, resumeTick: MutableIntState, openDet
                         val hasSensor = Repository.hasStepSensor(ctx)
                         val hasPerm = remember(tick, resumed) { Repository.hasStepPermission(ctx) }
                         val steps = remember(tick, resumed) { Repository.stepsToday(ctx) }
-                        var custom by remember { mutableStateOf(draft.stepsIcon) }
                         SectionCard("Podomètre", "Capteur du téléphone, sans compte Google.") {
                             SwitchRow("Afficher les pas du jour", draft.showSteps) { draft = draft.copy(showSteps = it) }
                             when {
@@ -731,33 +744,26 @@ fun SettingsScreen(initialKind: WidgetKind, resumeTick: MutableIntState, openDet
                                 Label("7 derniers jours")
                                 StepsChart(hist)
                             }
-                            Label("Icône")
-                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                STEP_ICONS.forEach { e ->
-                                    val sel = draft.stepsIcon == e
+                            Label("Couleur de l'icône")
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                FilterChip(selected = draft.stepsColor == 0, onClick = { draft = draft.copy(stepsColor = 0) }, label = { Text("Comme le texte") })
+                                STEP_COLORS.forEach { c ->
+                                    val sel = draft.stepsColor == c
                                     Box(
                                         Modifier
-                                            .size(50.dp)
-                                            .clip(RoundedCornerShape(16.dp))
-                                            .background(if (sel) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.background)
-                                            .border(
-                                                if (sel) 2.dp else 1.dp,
-                                                if (sel) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
-                                                RoundedCornerShape(16.dp)
-                                            )
-                                            .clickable { draft = draft.copy(stepsIcon = e); custom = e },
+                                            .size(40.dp)
+                                            .clip(CircleShape)
+                                            .background(Color(c))
+                                            .border(if (sel) 3.dp else 1.dp, if (sel) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant, CircleShape)
+                                            .clickable { draft = draft.copy(stepsColor = c) },
                                         contentAlignment = Alignment.Center
-                                    ) { Text(e, fontSize = 24.sp) }
+                                    ) {
+                                        Icon(
+                                            painterResource(R.drawable.ic_s_steps), contentDescription = null,
+                                            tint = if (WidgetRenderer.isDark(c)) Color.White else Color(0xFF1B1F27), modifier = Modifier.size(20.dp)
+                                        )
+                                    }
                                 }
-                            }
-                            Spacer(Modifier.height(8.dp))
-                            ButtonRow {
-                                OutlinedTextField(
-                                    value = custom, onValueChange = { custom = it.take(4) },
-                                    singleLine = true, modifier = Modifier.weight(1f),
-                                    shape = RoundedCornerShape(16.dp), label = { Text("Votre émoji") }
-                                )
-                                TonalButton("Appliquer", Modifier) { if (custom.isNotBlank()) draft = draft.copy(stepsIcon = custom.trim()) }
                             }
                             SliderRow("Taille", draft.stepsSize, 10f..22f, 1f, " sp") { draft = draft.copy(stepsSize = it) }
                             TonalButton("Remettre le compteur à 0", Modifier) {
@@ -841,7 +847,7 @@ fun SettingsScreen(initialKind: WidgetKind, resumeTick: MutableIntState, openDet
                                         when {
                                             info == null -> toast(ctx, "Impossible de joindre GitHub")
                                             info.versionCode > BuildConfig.VERSION_CODE -> update = info
-                                            else -> toast(ctx, "Vous avez la dernière version ✓")
+                                            else -> toast(ctx, "Vous avez la dernière version")
                                         }
                                     }
                                 }
@@ -852,7 +858,7 @@ fun SettingsScreen(initialKind: WidgetKind, resumeTick: MutableIntState, openDet
                             val unrestricted = remember(resumed) { pm.isIgnoringBatteryOptimizations(ctx.packageName) }
                             SectionCard("Batterie & arrière-plan") {
                                 Hint(
-                                    if (unrestricted) "Batterie : non restreinte ✓" else "Batterie optimisée : le widget peut s'actualiser moins souvent.",
+                                    if (unrestricted) "Batterie : non restreinte" else "Batterie optimisée : le widget peut s'actualiser moins souvent.",
                                     if (unrestricted) Color(0xFF16A34A) else MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                                 if (!unrestricted) {
@@ -898,22 +904,22 @@ fun SettingsScreen(initialKind: WidgetKind, resumeTick: MutableIntState, openDet
 
     if (whatsNew) {
         AlertDialog(
-            onDismissRequest = { uiPrefs.edit().putString("whats_new", "1.1").apply(); whatsNew = false },
-            title = { Text("Nouveautés de la 1.1 ✨") },
+            onDismissRequest = { uiPrefs.edit().putString("whats_new", "1.1b").apply(); whatsNew = false },
+            title = { Text("Nouveautés") },
             text = {
                 Column {
                     listOf(
-                        "🌤️ Météo détaillée dans l'appli : 24 h, 7 jours, UV, air, soleil, lune",
-                        "💡 Résumé intelligent sur le widget (« Pluie vers 15h »…)",
-                        "🌙 Lune affichée selon sa vraie phase",
-                        "☔ Risque de pluie dans les prévisions et alerte pluie",
-                        "🎨 Thèmes en un geste",
-                        "👣 Historique des pas sur 7 jours"
-                    ).forEach { Text(it, fontSize = 15.sp, modifier = Modifier.padding(vertical = 4.dp)) }
+                        "Widget vivant : étoiles qui scintillent, pluie, neige et nuages en mouvement",
+                        "Le ciel suit l'heure réelle : course du soleil, aube et crépuscule",
+                        "Ligne d'infos qui défile sur le 4×3",
+                        "Nouvelle identité visuelle des réglages",
+                        "Podomètre : icône nette, couleur au choix",
+                        "Météo détaillée, résumé intelligent, lune réelle, alerte pluie"
+                    ).forEach { Text("—  $it", fontSize = 15.sp, modifier = Modifier.padding(vertical = 4.dp)) }
                 }
             },
             confirmButton = {
-                TextButton(onClick = { uiPrefs.edit().putString("whats_new", "1.1").apply(); whatsNew = false }) { Text("C'est parti") }
+                TextButton(onClick = { uiPrefs.edit().putString("whats_new", "1.1b").apply(); whatsNew = false }) { Text("C'est parti") }
             }
         )
     }
@@ -970,14 +976,14 @@ fun SettingsScreen(initialKind: WidgetKind, resumeTick: MutableIntState, openDet
 }
 
 private val THEMES: List<Pair<String, (Settings) -> Settings>> = listOf(
-    "🌌 Ciel réel" to { s -> s.copy(bgMode = BgMode.DYNAMIC, opacity = 100, autoTextColor = true, iconStyle = IconStyle.COLOR) },
-    "🪟 Verre" to { s -> s.copy(bgMode = BgMode.GLASS, opacity = 80, autoTextColor = true, iconStyle = IconStyle.COLOR) },
-    "⚫ AMOLED" to { s -> s.copy(bgMode = BgMode.AMOLED, opacity = 100, autoTextColor = true, iconStyle = IconStyle.MONO) },
-    "⚪ Minimal clair" to { s -> s.copy(bgMode = BgMode.LIGHT, opacity = 100, autoTextColor = true, iconStyle = IconStyle.MONO) },
-    "🫥 Transparent" to { s -> s.copy(bgMode = BgMode.DARK, opacity = 0, autoTextColor = true, iconStyle = IconStyle.COLOR) },
-    "🟠 Pure" to { s -> s.copy(bgMode = BgMode.ORANGE, opacity = 100, autoTextColor = true, iconStyle = IconStyle.MONO) },
-    "📱 Material You" to { s -> s.copy(bgMode = BgMode.MATERIAL_YOU, opacity = 100, autoTextColor = true, iconStyle = IconStyle.COLOR) },
-    "😀 Émojis" to { s -> s.copy(iconStyle = IconStyle.EMOJI) }
+    "Ciel réel" to { s -> s.copy(bgMode = BgMode.DYNAMIC, opacity = 100, autoTextColor = true, iconStyle = IconStyle.COLOR) },
+    "Verre" to { s -> s.copy(bgMode = BgMode.GLASS, opacity = 80, autoTextColor = true, iconStyle = IconStyle.COLOR) },
+    "AMOLED" to { s -> s.copy(bgMode = BgMode.AMOLED, opacity = 100, autoTextColor = true, iconStyle = IconStyle.MONO) },
+    "Minimal clair" to { s -> s.copy(bgMode = BgMode.LIGHT, opacity = 100, autoTextColor = true, iconStyle = IconStyle.MONO) },
+    "Transparent" to { s -> s.copy(bgMode = BgMode.DARK, opacity = 0, autoTextColor = true, iconStyle = IconStyle.COLOR) },
+    "Pure" to { s -> s.copy(bgMode = BgMode.ORANGE, opacity = 100, autoTextColor = true, iconStyle = IconStyle.MONO) },
+    "Material You" to { s -> s.copy(bgMode = BgMode.MATERIAL_YOU, opacity = 100, autoTextColor = true, iconStyle = IconStyle.COLOR) },
+    "Émojis" to { s -> s.copy(iconStyle = IconStyle.EMOJI) }
 )
 
 private fun contentSummary(s: Settings): String {
@@ -1027,9 +1033,9 @@ private fun MenuCard(entries: List<Pair<Page, String>>, onOpen: (Page) -> Unit) 
                     Modifier
                         .size(42.dp)
                         .clip(RoundedCornerShape(14.dp))
-                        .background(MaterialTheme.colorScheme.primaryContainer),
+                        .border(1.2.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f), RoundedCornerShape(14.dp)),
                     contentAlignment = Alignment.Center
-                ) { Text(p.emoji, fontSize = 20.sp) }
+                ) { Icon(painterResource(p.icon), contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp)) }
                 Column(
                     Modifier
                         .weight(1f)
@@ -1053,16 +1059,14 @@ private fun StatusLine(s: Settings, tick: Int) {
     val last = remember(tick) { Repository.lastSync(ctx) }
     val err = remember(tick) { Repository.lastError(ctx) }
     val locOk = remember(tick) { s.locationMode == LocationMode.MANUAL || Repository.hasLocationPermission(ctx) }
+    val warn = !locOk || err.isNotBlank()
     val text = when {
-        !locOk -> "⚠️ Localisation non autorisée — ouvrez « Localisation »"
-        err.isNotBlank() -> "⚠️ $err"
+        !locOk -> "Localisation non autorisée — ouvrez « Localisation »"
+        err.isNotBlank() -> err
         last == 0L -> "Pas encore de données météo"
-        else -> "✓ ${Repository.locationName(ctx, s)} · météo à jour à ${hhmm(last)}"
+        else -> "${Repository.locationName(ctx, s)} · météo à jour à ${hhmm(last)}"
     }
-    Hint(
-        text,
-        if (text.startsWith("⚠️")) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
-    )
+    Hint(text, if (warn) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
 @Composable
@@ -1314,7 +1318,7 @@ private fun WeatherDetail(w: Weather?, s: Settings, tick: Int, refreshing: Boole
     if (w == null) {
         SectionCard("Pas encore de données") {
             Hint("Autorisez la localisation ou choisissez une ville, puis actualisez.")
-            TonalButton(if (refreshing) "Actualisation…" else "↻ Actualiser", enabled = !refreshing) { onRefresh() }
+            TonalButton(if (refreshing) "Actualisation…" else "Actualiser", enabled = !refreshing) { onRefresh() }
         }
         return
     }
@@ -1333,7 +1337,10 @@ private fun WeatherDetail(w: Weather?, s: Settings, tick: Int, refreshing: Boole
             .background(Brush.verticalGradient(scene.colors.map { Color(it) }))
             .padding(22.dp)
     ) {
-        Text("📍 ${Repository.locationName(ctx, s)}", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Medium)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(painterResource(R.drawable.ic_s_pin), contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+            Text(Repository.locationName(ctx, s), color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(start = 6.dp))
+        }
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 6.dp)) {
             Text(Units.temp(w.temp, s.tempUnit), color = Color.White, fontSize = 76.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
             Image(painterResource(WeatherCodes.icon(code, isDay)), contentDescription = null, modifier = Modifier.size(84.dp))
@@ -1421,15 +1428,15 @@ private fun WeatherDetail(w: Weather?, s: Settings, tick: Int, refreshing: Boole
     val aqi = remember(tick) { Repository.aqi(ctx) }
     val phase = remember(tick) { Insights.moonPhase() }
     val tiles = listOfNotNull(
-        Triple("💨", "Vent", "${Units.wind(w.wind, s.windUnit)} ${Insights.windDir(w.windDir)}".trim()),
-        if (w.humidity.isNaN()) null else Triple("💧", "Humidité", "${w.humidity.toInt()} %"),
-        if (uv.isNaN()) null else Triple("☀️", "Indice UV", "${uv.toInt()} · ${Insights.uvLabel(uv)}"),
-        if (aqi < 0) null else Triple("🍃", "Qualité de l'air", "$aqi · ${Insights.aqiLabel(aqi)}"),
-        today?.sunrise?.let { Triple("🌅", "Lever du soleil", it.format(hm)) },
-        today?.sunset?.let { Triple("🌇", "Coucher du soleil", it.format(hm)) },
-        today?.precipSum?.takeIf { !it.isNaN() }?.let { Triple("☔", "Pluie aujourd'hui", String.format(Locale.FRANCE, "%.1f mm", it)) },
-        if (w.pressure.isNaN()) null else Triple("🧭", "Pression", "${w.pressure.toInt()} hPa"),
-        Triple("🌙", Insights.moonName(phase), "Éclairée à ${Insights.moonIllumination(phase)} %")
+        Triple(R.drawable.ic_s_wind, "Vent", "${Units.wind(w.wind, s.windUnit)} ${Insights.windDir(w.windDir)}".trim()),
+        if (w.humidity.isNaN()) null else Triple(R.drawable.ic_s_drop, "Humidité", "${w.humidity.toInt()} %"),
+        if (uv.isNaN()) null else Triple(R.drawable.ic_s_sun, "Indice UV", "${uv.toInt()} · ${Insights.uvLabel(uv)}"),
+        if (aqi < 0) null else Triple(R.drawable.ic_s_leaf, "Qualité de l'air", "$aqi · ${Insights.aqiLabel(aqi)}"),
+        today?.sunrise?.let { Triple(R.drawable.ic_s_sunrise, "Lever du soleil", it.format(hm)) },
+        today?.sunset?.let { Triple(R.drawable.ic_s_sunset, "Coucher du soleil", it.format(hm)) },
+        today?.precipSum?.takeIf { !it.isNaN() }?.let { Triple(R.drawable.ic_s_umbrella, "Pluie aujourd'hui", String.format(Locale.FRANCE, "%.1f mm", it)) },
+        if (w.pressure.isNaN()) null else Triple(R.drawable.ic_s_gauge, "Pression", "${w.pressure.toInt()} hPa"),
+        Triple(R.drawable.ic_s_moon, Insights.moonName(phase), "Éclairée à ${Insights.moonIllumination(phase)} %")
     )
     Column(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         tiles.chunked(2).forEach { pair ->
@@ -1442,7 +1449,10 @@ private fun WeatherDetail(w: Weather?, s: Settings, tick: Int, refreshing: Boole
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
                     ) {
                         Column(Modifier.padding(14.dp)) {
-                            Text("$emoji  $title", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(painterResource(emoji), contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
+                                Text(title, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 6.dp))
+                            }
                             Text(value, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 4.dp))
                         }
                     }
@@ -1455,6 +1465,6 @@ private fun WeatherDetail(w: Weather?, s: Settings, tick: Int, refreshing: Boole
     Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
         val last = remember(tick) { Repository.lastSync(ctx) }
         Hint("Données Open-Meteo" + if (last > 0) " · mises à jour à ${hhmm(last)}" else "")
-        TonalButton(if (refreshing) "Actualisation…" else "↻ Actualiser", enabled = !refreshing) { onRefresh() }
+        TonalButton(if (refreshing) "Actualisation…" else "Actualiser", enabled = !refreshing) { onRefresh() }
     }
 }

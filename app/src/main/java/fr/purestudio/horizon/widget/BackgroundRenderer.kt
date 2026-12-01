@@ -33,7 +33,9 @@ data class Scene(
     val lightning: Boolean = false,
     val fog: Boolean = false,
     val lightText: Boolean = true,
-    val isDay: Boolean = false
+    val isDay: Boolean = false,
+    val sunPos: Pair<Float, Float>? = null,
+    val clouds: Boolean = false
 )
 
 object BackgroundRenderer {
@@ -91,34 +93,151 @@ object BackgroundRenderer {
 
     private fun dynamicScene(w: Weather?, preview: PreviewCondition): Scene {
         val isDay: Boolean
-        val twilight: Boolean
+        val twi: Float
         val sky: Sky
+        var progress: Float? = null
         if (preview != PreviewCondition.CURRENT) {
             isDay = preview != PreviewCondition.CLEAR_NIGHT
-            twilight = preview == PreviewCondition.TWILIGHT
+            twi = if (preview == PreviewCondition.TWILIGHT) 1f else 0f
             sky = WeatherCodes.sky(WeatherCodes.codeFor(preview))
+            progress = if (preview == PreviewCondition.TWILIGHT) 0.97f else if (isDay) 0.7f else null
         } else if (w != null) {
             isDay = w.isDayNow()
-            twilight = w.isTwilightNow()
+            twi = w.twilightFactor()
             sky = WeatherCodes.sky(w.currentCode())
+            progress = w.sunProgress()
         } else {
             val h = java.time.LocalTime.now().hour
             isDay = h in 8..18
-            twilight = false
+            twi = 0f
             sky = Sky.CLEAR
         }
+        // Le soleil suit sa course reelle dans le ciel
+        val sunPos = progress?.let { p ->
+            Pair(0.12f + 0.76f * p, 0.52f - 0.44f * kotlin.math.sin(Math.PI * p).toFloat())
+        }
         return when (sky) {
-            Sky.CLEAR, Sky.PARTLY -> when {
-                twilight -> Scene(TWILIGHT, stars = 10, mountains = true, isDay = true)
-                isDay -> Scene(if (sky == Sky.CLEAR) DAY_CLEAR else blend(DAY_CLEAR, DAY_CLOUDY), mountains = true, sunGlow = sky == Sky.CLEAR, isDay = true)
-                else -> Scene(if (sky == Sky.CLEAR) NIGHT_CLEAR else blend(NIGHT_CLEAR, NIGHT_CLOUDY), stars = if (sky == Sky.CLEAR) 70 else 30, mountains = true)
+            Sky.CLEAR, Sky.PARTLY -> {
+                val clear = sky == Sky.CLEAR
+                val base = if (isDay) (if (clear) DAY_CLEAR else blend(DAY_CLEAR, DAY_CLOUDY))
+                else (if (clear) NIGHT_CLEAR else blend(NIGHT_CLEAR, NIGHT_CLOUDY))
+                val colors = IntArray(3) { mix(base[it], TWILIGHT[it], twi * 0.92f) }
+                val stars = if (isDay) (if (twi > 0.6f) 10 else 0) else ((if (clear) 70 else 30) * (1f - twi * 0.7f)).toInt()
+                Scene(colors, stars = stars, mountains = true, sunGlow = isDay, isDay = isDay, sunPos = sunPos, clouds = !clear)
             }
-            Sky.CLOUDY -> Scene(if (isDay) DAY_CLOUDY else NIGHT_CLOUDY, stars = if (isDay) 0 else 8, mountains = true, isDay = isDay)
-            Sky.FOG -> Scene(if (isDay) FOG else NIGHT_CLOUDY, mountains = true, fog = true, isDay = isDay)
+            Sky.CLOUDY -> Scene(if (isDay) DAY_CLOUDY else NIGHT_CLOUDY, stars = if (isDay) 0 else 8, mountains = true, isDay = isDay, clouds = true)
+            Sky.FOG -> Scene(if (isDay) FOG else NIGHT_CLOUDY, mountains = true, fog = true, isDay = isDay, clouds = true)
             Sky.DRIZZLE, Sky.RAIN -> Scene(if (isDay) RAIN else darken(RAIN, 0.6f), mountains = true, rain = true, isDay = isDay)
             Sky.SNOW -> Scene(if (isDay) SNOW else darken(SNOW, 0.45f), mountains = true, snow = true, isDay = isDay)
             Sky.STORM -> Scene(STORM, mountains = true, rain = true, lightning = true, isDay = isDay)
         }
+    }
+
+    /**
+     * Calque anime (3 images fondues en boucle) : etoiles qui scintillent, pluie, neige, nuages, eclairs.
+     * Retourne null s'il n'y a rien a animer.
+     */
+    fun renderFx(ctx: Context, scene: Scene, s: Settings, widthDp: Int, heightDp: Int, frame: Int): Bitmap? {
+        if (!(scene.stars > 0 || scene.rain || scene.snow || scene.clouds || scene.lightning)) return null
+        if (s.opacity <= 0) return null
+        val density = ctx.resources.displayMetrics.density
+        var w = max(1f, widthDp * density)
+        var h = max(1f, heightDp * density)
+        val scale = min(1f, sqrt(260_000f / (w * h)))
+        w *= scale; h *= scale
+        val px = density * scale
+        val bw = w.toInt().coerceAtLeast(2)
+        val bh = h.toInt().coerceAtLeast(2)
+        val bmp = Bitmap.createBitmap(bw, bh, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bmp)
+        val rect = RectF(0f, 0f, bw.toFloat(), bh.toFloat())
+        val radius = s.cornerRadius * px
+        canvas.saveLayerAlpha(rect, (s.opacity.coerceIn(0, 100) * 255 / 100))
+        canvas.clipPath(Path().apply { addRoundRect(rect, radius, radius, Path.Direction.CW) })
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        val rnd = Random(7)
+        val t = frame / 3f
+
+        if (scene.clouds) {
+            val drift = t * bw * 0.06f
+            repeat(4) { k ->
+                val cx = (rnd.nextFloat() * bw + drift * (0.6f + k * 0.3f)) % (bw * 1.2f) - bw * 0.1f
+                val cy = bh * (0.12f + rnd.nextFloat() * 0.3f)
+                val r = bh * (0.16f + rnd.nextFloat() * 0.14f)
+                val a = if (scene.isDay) 46 else 26
+                for (dx in listOf(-0.9f, 0f, 0.9f)) {
+                    val rr = r * (if (dx == 0f) 1f else 0.72f)
+                    val x = cx + dx * r
+                    paint.shader = RadialGradient(x, cy, rr, Color.argb(a, 255, 255, 255), Color.argb(0, 255, 255, 255), Shader.TileMode.CLAMP)
+                    canvas.drawCircle(x, cy, rr, paint)
+                }
+            }
+            paint.shader = null
+        }
+
+        if (scene.stars > 0) {
+            val count = (scene.stars * (bw * bh) / (500f * 330f)).toInt().coerceIn(8, 120)
+            repeat(count) {
+                val x = rnd.nextFloat() * bw
+                val y = rnd.nextFloat() * bh * 0.5f
+                val r = (0.4f + rnd.nextFloat() * 0.8f) * px
+                val phase = rnd.nextFloat()
+                val tw = 0.5f + 0.5f * kotlin.math.sin(2 * Math.PI * (t + phase)).toFloat()
+                paint.color = Color.argb((40 + 200 * tw).toInt().coerceIn(0, 255), 255, 255, 255)
+                canvas.drawCircle(x, y, r * (0.8f + 0.4f * tw), paint)
+            }
+            // une etoile filante de temps en temps
+            if (frame == 1 && scene.stars > 30) {
+                val x0 = bw * 0.62f
+                val y0 = bh * 0.1f
+                paint.shader = LinearGradient(x0, y0, x0 + bw * 0.12f, y0 + bh * 0.1f, Color.argb(0, 255, 255, 255), Color.argb(200, 255, 255, 255), Shader.TileMode.CLAMP)
+                paint.strokeWidth = 1.2f * px
+                canvas.drawLine(x0, y0, x0 + bw * 0.12f, y0 + bh * 0.1f, paint)
+                paint.shader = null
+            }
+        }
+
+        if (scene.rain) {
+            paint.strokeWidth = 1.3f * px
+            paint.strokeCap = Paint.Cap.ROUND
+            val count = (60 * (bw * bh) / (500f * 330f)).toInt().coerceIn(15, 110)
+            repeat(count) {
+                val x = rnd.nextFloat() * bw
+                val y = (rnd.nextFloat() * bh + t * bh) % bh
+                val len = (8 + rnd.nextFloat() * 10) * px
+                paint.color = Color.argb(50 + rnd.nextInt(60), 200, 225, 255)
+                canvas.drawLine(x, y, x - len * 0.3f, y + len, paint)
+            }
+        }
+
+        if (scene.snow) {
+            val count = (70 * (bw * bh) / (500f * 330f)).toInt().coerceIn(15, 130)
+            repeat(count) {
+                val sway = kotlin.math.sin(2 * Math.PI * (t + rnd.nextFloat())).toFloat() * 4 * px
+                val x = rnd.nextFloat() * bw + sway
+                val y = (rnd.nextFloat() * bh + t * bh * 0.45f) % bh
+                paint.color = Color.argb(90 + rnd.nextInt(120), 255, 255, 255)
+                canvas.drawCircle(x, y, (0.8f + rnd.nextFloat() * 1.8f) * px, paint)
+            }
+        }
+
+        if (scene.lightning && frame == 1) {
+            paint.color = Color.argb(46, 255, 255, 255)
+            canvas.drawRect(rect, paint)
+            val p = Path()
+            val x0 = bw * 0.7f
+            p.moveTo(x0, 0f)
+            p.lineTo(x0 - 14 * px, bh * 0.18f)
+            p.lineTo(x0 - 4 * px, bh * 0.18f)
+            p.lineTo(x0 - 18 * px, bh * 0.38f)
+            paint.style = Paint.Style.STROKE
+            paint.strokeWidth = 2f * px
+            paint.color = Color.argb(220, 255, 240, 180)
+            canvas.drawPath(p, paint)
+            paint.style = Paint.Style.FILL
+        }
+        canvas.restore()
+        return bmp
     }
 
     private fun blend(a: IntArray, b: IntArray): IntArray = IntArray(a.size) { mix(a[it], b[it], 0.45f) }
@@ -134,11 +253,11 @@ object BackgroundRenderer {
     /**
      * Dessine le fond du widget a la taille reelle (coins arrondis, opacite, decor).
      */
-    fun render(ctx: Context, scene: Scene, s: Settings, widthDp: Int, heightDp: Int): Bitmap {
+    fun render(ctx: Context, scene: Scene, s: Settings, widthDp: Int, heightDp: Int, animated: Boolean = false): Bitmap {
         val density = ctx.resources.displayMetrics.density
         var w = max(1f, widthDp * density)
         var h = max(1f, heightDp * density)
-        val maxPixels = 1_100_000f
+        val maxPixels = 900_000f
         val scale = min(1f, sqrt(maxPixels / (w * h)))
         w *= scale; h *= scale
         val px = density * scale
@@ -164,19 +283,21 @@ object BackgroundRenderer {
         val rnd = Random(42)
 
         if (scene.sunGlow) {
-            val cx = bw * 0.82f
-            val cy = bh * 0.12f
-            val r = max(bw, bh) * 0.55f
+            val cx = bw * (scene.sunPos?.first ?: 0.82f)
+            val cy = bh * (scene.sunPos?.second ?: 0.12f)
+            val r = max(bw, bh) * 0.5f
             paint.shader = RadialGradient(cx, cy, r, intArrayOf(Color.argb(150, 255, 236, 170), Color.argb(0, 255, 236, 170)), null, Shader.TileMode.CLAMP)
             canvas.drawCircle(cx, cy, r, paint)
+            paint.shader = RadialGradient(cx, cy, 12 * px, intArrayOf(Color.argb(150, 255, 244, 200), Color.argb(70, 255, 236, 170), Color.argb(0, 255, 236, 170)), floatArrayOf(0f, 0.55f, 1f), Shader.TileMode.CLAMP)
+            canvas.drawCircle(cx, cy, 12 * px, paint)
             paint.shader = null
         }
 
-        if (scene.stars > 0) {
+        if (scene.stars > 0 && !animated) {
             val count = (scene.stars * (bw * bh) / (900f * 600f)).toInt().coerceIn(6, 140)
             repeat(count) {
                 val x = rnd.nextFloat() * bw
-                val y = rnd.nextFloat() * bh * 0.62f
+                val y = rnd.nextFloat() * bh * 0.5f
                 val r = (0.35f + rnd.nextFloat() * 0.75f) * px
                 paint.color = Color.argb(70 + rnd.nextInt(140), 255, 255, 255)
                 canvas.drawCircle(x, y, r, paint)
@@ -202,7 +323,7 @@ object BackgroundRenderer {
             paint.shader = null
         }
 
-        if (scene.rain) {
+        if (scene.rain && !animated) {
             paint.strokeWidth = 1.4f * px
             paint.strokeCap = Paint.Cap.ROUND
             val count = (60 * (bw * bh) / (900f * 600f)).toInt().coerceIn(15, 110)
@@ -215,7 +336,7 @@ object BackgroundRenderer {
             }
         }
 
-        if (scene.snow) {
+        if (scene.snow && !animated) {
             val count = (70 * (bw * bh) / (900f * 600f)).toInt().coerceIn(15, 130)
             repeat(count) {
                 paint.color = Color.argb(90 + rnd.nextInt(120), 255, 255, 255)
@@ -223,7 +344,7 @@ object BackgroundRenderer {
             }
         }
 
-        if (scene.lightning) {
+        if (scene.lightning && !animated) {
             val p = Path()
             val x0 = bw * 0.7f
             p.moveTo(x0, 0f)

@@ -72,15 +72,15 @@ enum class WeatherSource(val label: String, val model: String?) {
 }
 
 enum class InfoItem(val label: String) {
-    SMART("💡 Résumé intelligent"),
+    SMART("Résumé intelligent"),
     FEELS("Ressenti"),
     WIND("Vent"),
     HUMIDITY("Humidité"),
-    RAIN("☔ Risque de pluie"),
+    RAIN("Risque de pluie"),
     UV("Indice UV"),
     AQI("Qualité de l'air"),
     SUN("Lever / coucher du soleil"),
-    ALARM("⏰ Prochaine alarme");
+    ALARM("Prochaine alarme");
 
     companion object {
         fun parse(raw: String): List<InfoItem> =
@@ -127,6 +127,8 @@ data class Settings(
     val realMoon: Boolean = true,
     val showPrecip: Boolean = true,
     val rainAlert: Boolean = false,
+    val animate: Boolean = true,
+    val stepsColor: Int = 0,
     // Previsions
     val forecastMode: ForecastMode = ForecastMode.HOURLY,
     val forecastCount: Int = 7,
@@ -200,6 +202,8 @@ object SettingsStore {
             realMoon = p.getBoolean("realMoon", d.realMoon),
             showPrecip = p.getBoolean("showPrecip", d.showPrecip),
             rainAlert = p.getBoolean("rainAlert", d.rainAlert),
+            animate = p.getBoolean("animate", d.animate),
+            stepsColor = p.getInt("stepsColor", d.stepsColor),
             forecastMode = p.enumOf("forecastMode", d.forecastMode),
             forecastCount = p.getInt("forecastCount", d.forecastCount),
             highlightFirst = p.getBoolean("highlightFirst", d.highlightFirst),
@@ -251,6 +255,8 @@ object SettingsStore {
             .putBoolean("realMoon", s.realMoon)
             .putBoolean("showPrecip", s.showPrecip)
             .putBoolean("rainAlert", s.rainAlert)
+            .putBoolean("animate", s.animate)
+            .putInt("stepsColor", s.stepsColor)
             .putString("forecastMode", s.forecastMode.name)
             .putInt("forecastCount", s.forecastCount)
             .putBoolean("highlightFirst", s.highlightFirst)

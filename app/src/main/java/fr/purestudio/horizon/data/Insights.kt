@@ -32,32 +32,32 @@ object Insights {
         val upcoming = w.hours.filter { it.time.isAfter(n) }.take(12)
         val cur = WeatherCodes.sky(w.currentCode())
 
-        if (cur != Sky.STORM) upcoming.firstOrNull { WeatherCodes.sky(it.code) == Sky.STORM }?.let { return "⛈ Orage vers ${hh(it)}" }
-        if (cur != Sky.SNOW) upcoming.firstOrNull { WeatherCodes.sky(it.code) == Sky.SNOW }?.let { return "❄ Neige vers ${hh(it)}" }
+        if (cur != Sky.STORM) upcoming.firstOrNull { WeatherCodes.sky(it.code) == Sky.STORM }?.let { return "Orage vers ${hh(it)}" }
+        if (cur != Sky.SNOW) upcoming.firstOrNull { WeatherCodes.sky(it.code) == Sky.SNOW }?.let { return "Neige vers ${hh(it)}" }
 
         if (cur == Sky.RAIN || cur == Sky.DRIZZLE || cur == Sky.STORM) {
             val end = upcoming.firstOrNull { !wet(it) }
-            return if (end != null) "🌧 Accalmie vers ${hh(end)}" else "🌧 Pluie pour plusieurs heures"
+            return if (end != null) "Accalmie vers ${hh(end)}" else "Pluie pour plusieurs heures"
         }
-        upcoming.firstOrNull { wet(it) }?.let { return "☔ Pluie vers ${hh(it)}" }
+        upcoming.firstOrNull { wet(it) }?.let { return "Pluie vers ${hh(it)}" }
 
         val coldest = upcoming.minByOrNull { it.temp }
-        if (coldest != null && coldest.temp <= 0.0) return "🥶 Gel vers ${hh(coldest)} (${Units.temp(coldest.temp, s.tempUnit)})"
-        if (!w.wind.isNaN() && w.wind >= 50) return "💨 Vent fort"
+        if (coldest != null && coldest.temp <= 0.0) return "Gel vers ${hh(coldest)} (${Units.temp(coldest.temp, s.tempUnit)})"
+        if (!w.wind.isNaN() && w.wind >= 50) return "Vent fort"
 
         val today = w.today()
-        if (today != null && today.max >= 30) return "🥵 Jusqu'à ${Units.temp(today.max, s.tempUnit)} aujourd'hui"
+        if (today != null && today.max >= 30) return "Jusqu'à ${Units.temp(today.max, s.tempUnit)} aujourd'hui"
         val uv = w.uvNow()
-        if (!uv.isNaN() && uv >= 6) return "🧴 UV élevé (${uv.roundToInt()})"
+        if (!uv.isNaN() && uv >= 6) return "UV élevé (${uv.roundToInt()})"
 
         val tomorrow = w.nextDays(1).firstOrNull()
         if (today != null && tomorrow != null) {
             val diff = (tomorrow.max - today.max).roundToInt()
-            if (diff >= 5) return "📈 +$diff° demain"
-            if (diff <= -5) return "📉 $diff° demain"
-            if (WeatherCodes.sky(tomorrow.code) in listOf(Sky.RAIN, Sky.DRIZZLE, Sky.STORM)) return "☔ Pluie demain"
+            if (diff >= 5) return "+$diff° demain"
+            if (diff <= -5) return "$diff° demain"
+            if (WeatherCodes.sky(tomorrow.code) in listOf(Sky.RAIN, Sky.DRIZZLE, Sky.STORM)) return "Pluie demain"
         }
-        return "✓ Pas de pluie prévue"
+        return "Pas de pluie prévue"
     }
 
     // ---------- Lune ----------
@@ -110,22 +110,24 @@ object Insights {
     }
 
     /** Ligne d'infos du widget, selon les elements choisis. */
-    fun infoLine(ctx: Context, w: Weather, s: Settings): String =
+    fun infoLine(ctx: Context, w: Weather, s: Settings): String = infoItems(ctx, w, s).joinToString(" · ")
+
+    fun infoItems(ctx: Context, w: Weather, s: Settings): List<String> =
         InfoItem.parse(s.infoItems).mapNotNull { item ->
             when (item) {
                 InfoItem.SMART -> smart(w, s)
                 InfoItem.FEELS -> if (w.apparent.isNaN()) null else "Ressenti ${Units.temp(w.apparent, s.tempUnit)}"
                 InfoItem.WIND -> if (w.wind.isNaN()) null else "Vent ${Units.wind(w.wind, s.windUnit)}"
                 InfoItem.HUMIDITY -> if (w.humidity.isNaN()) null else "Hum. ${w.humidity.toInt()} %"
-                InfoItem.RAIN -> w.today()?.precipProb?.takeIf { it >= 0 }?.let { "☔ $it %" }
+                InfoItem.RAIN -> w.today()?.precipProb?.takeIf { it >= 0 }?.let { "Pluie $it %" }
                 InfoItem.UV -> w.uvNow().takeIf { !it.isNaN() }?.let { "UV ${it.roundToInt()}" }
                 InfoItem.AQI -> Repository.aqi(ctx).takeIf { it >= 0 }?.let { "Air ${aqiLabel(it)}" }
                 InfoItem.SUN -> w.nextSunEvent()?.let { (rise, t) ->
-                    (if (rise) "🌅 " else "🌇 ") + t.format(java.time.format.DateTimeFormatter.ofPattern("HH:mm"))
+                    (if (rise) "Lever " else "Coucher ") + t.format(java.time.format.DateTimeFormatter.ofPattern("HH:mm"))
                 }
-                InfoItem.ALARM -> Repository.nextAlarm(ctx)?.let { "⏰ $it" }
+                InfoItem.ALARM -> Repository.nextAlarm(ctx)?.let { "Alarme $it" }
             }
-        }.joinToString(" · ")
+        }
 }
 
 /** Notification "pluie dans les 2 heures". */
@@ -162,9 +164,9 @@ object Alerts {
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
         val pi = PendingIntent.getActivity(ctx, ID, open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val what = when (WeatherCodes.sky(hit.code)) {
-            Sky.SNOW -> "❄ Neige"
-            Sky.STORM -> "⛈ Orage"
-            else -> "☔ Pluie"
+            Sky.SNOW -> "Neige"
+            Sky.STORM -> "Orage"
+            else -> "Pluie"
         }
         val prob = if (hit.precipProb >= 0) " · probabilité ${hit.precipProb} %" else ""
         val n2 = NotificationCompat.Builder(ctx, CHANNEL)

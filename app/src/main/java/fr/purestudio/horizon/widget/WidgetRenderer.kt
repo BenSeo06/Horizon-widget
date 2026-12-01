@@ -67,7 +67,11 @@ object WidgetRenderer {
             WidgetKind.SMALL -> false
         }
         val scene = BackgroundRenderer.resolve(ctx, s, weather, preview)
-        rv.setImageViewBitmap(R.id.bg, BackgroundRenderer.render(ctx, scene, s, widthDp, heightDp))
+        val frames = if (s.animate) (0..2).mapNotNull { BackgroundRenderer.renderFx(ctx, scene, s, widthDp, heightDp, it) } else emptyList()
+        val animated = frames.size == 3
+        rv.setImageViewBitmap(R.id.bg, BackgroundRenderer.render(ctx, scene, s, widthDp, heightDp, animated))
+        vis(rv, R.id.fx, animated)
+        if (animated) listOf(R.id.fx0, R.id.fx1, R.id.fx2).forEachIndexed { i, id -> rv.setImageViewBitmap(id, frames[i]) }
 
         val primary = if (s.autoTextColor) (if (scene.lightText) Color.WHITE else DARK_TEXT) else s.textColor
         val lightPills = !scene.lightText && s.autoTextColor || (!s.autoTextColor && isDark(s.textColor))
@@ -109,7 +113,8 @@ object WidgetRenderer {
             R.id.details, R.id.steps, R.id.settings_btn
         ).forEach { rv.setTextColor(it, primary) }
         val emojis = IconKit.parse(s.customEmojis)
-        rv.setInt(R.id.steps, "setBackgroundResource", if (lightPills) R.drawable.pill_light else R.drawable.pill_dark)
+        rv.setInt(R.id.steps_box, "setBackgroundResource", if (lightPills) R.drawable.pill_light else R.drawable.pill_dark)
+        rv.setInt(R.id.steps_icon, "setColorFilter", if (s.stepsColor != 0) s.stepsColor else primary)
 
         // ---------- Heure & date ----------
         val sec = if (s.showSeconds) ":ss" else ""
@@ -151,6 +156,7 @@ object WidgetRenderer {
         }
         IconKit.applyWeather(ctx, rv, R.id.w_icon, if (code >= 0) code else 2, isDay, s, primary, iconDp, emojis)
 
+        var infoParts: List<String> = emptyList()
         if (weather != null) {
             rv.setTextViewText(R.id.temp, Units.temp(weather.temp, s.tempUnit))
             val t = weather.today()
@@ -159,7 +165,8 @@ object WidgetRenderer {
                 if (t != null) "${Units.temp(t.min, s.tempUnit)} / ${Units.temp(t.max, s.tempUnit)}" else ""
             )
             rv.setTextViewText(R.id.condition, WeatherCodes.label(if (code >= 0) code else weather.code, isDay))
-            rv.setTextViewText(R.id.details, fr.purestudio.horizon.data.Insights.infoLine(ctx, weather, s))
+            infoParts = fr.purestudio.horizon.data.Insights.infoItems(ctx, weather, s)
+            rv.setTextViewText(R.id.details, infoParts.joinToString(" · "))
         } else {
             rv.setTextViewText(R.id.temp, if (forced) "12°" else "--°")
             rv.setTextViewText(R.id.minmax, if (forced) "8° / 15°" else "")
@@ -168,14 +175,24 @@ object WidgetRenderer {
         }
         vis(rv, R.id.minmax, s.showMinMax)
         vis(rv, R.id.condition, s.showCondition && !(kind == WidgetKind.MEDIUM && forecastOn))
-        vis(rv, R.id.details, s.showDetails && kind == WidgetKind.LARGE)
+        // Ligne d'infos : fixe, ou un element a la fois en fondu
+        val detailsOn = s.showDetails && kind == WidgetKind.LARGE
+        val rotate = detailsOn && s.animate && infoParts.size > 1
+        vis(rv, R.id.details, detailsOn && !rotate)
+        vis(rv, R.id.details_flip, rotate)
+        if (rotate) listOf(R.id.d0, R.id.d1, R.id.d2, R.id.d3).forEachIndexed { i, id ->
+            val pair = if (infoParts.size >= 4) "${infoParts[(2 * i) % infoParts.size]} · ${infoParts[(2 * i + 1) % infoParts.size]}"
+            else infoParts[i % infoParts.size]
+            rv.setTextViewText(id, pair)
+            rv.setTextColor(id, primary)
+        }
 
         // ---------- Podometre ----------
         val steps = Repository.stepsToday(ctx)
-        vis(rv, R.id.steps, s.showSteps && (steps != null || !interactive))
+        vis(rv, R.id.steps_box, s.showSteps && (steps != null || !interactive))
         val nf = NumberFormat.getIntegerInstance(Locale.FRANCE)
         val stepsValue = steps ?: 0
-        rv.setTextViewText(R.id.steps, (if (kind == WidgetKind.MEDIUM) "${s.stepsIcon} ${nf.format(stepsValue)}" else "${s.stepsIcon} ${nf.format(stepsValue)} pas").trim())
+        rv.setTextViewText(R.id.steps, if (kind == WidgetKind.MEDIUM) nf.format(stepsValue) else "${nf.format(stepsValue)} pas")
 
         // ---------- Previsions ----------
         vis(rv, R.id.forecast, forecastOn)
@@ -333,7 +350,7 @@ object WidgetRenderer {
         rv.setOnClickPendingIntent(R.id.forecast, weatherPi)
 
         val refreshPi = broadcastPi(ctx, ActionReceiver.ACTION_REFRESH, base + 6)
-        rv.setOnClickPendingIntent(R.id.steps, refreshPi)
+        rv.setOnClickPendingIntent(R.id.steps_box, refreshPi)
         rv.setOnClickPendingIntent(R.id.location, refreshPi)
         rv.setOnClickPendingIntent(R.id.settings_btn, settingsPi)
     }

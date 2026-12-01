@@ -42,6 +42,25 @@ data class Weather(
     val windDir: Double = Double.NaN,
     val pressure: Double = Double.NaN
 ) {
+    /** Position du soleil dans sa course : 0 = lever, 1 = coucher ; null la nuit. */
+    fun sunProgress(): Float? {
+        val t = today() ?: return null
+        val rise = t.sunrise ?: return null
+        val set = t.sunset ?: return null
+        val n = now()
+        if (n.isBefore(rise) || n.isAfter(set)) return null
+        val total = java.time.Duration.between(rise, set).toMinutes().coerceAtLeast(1)
+        return (java.time.Duration.between(rise, n).toMinutes().toFloat() / total).coerceIn(0f, 1f)
+    }
+
+    /** 1 au lever / coucher exact, 0 a plus de 75 minutes : sert au degrade aube / crepuscule. */
+    fun twilightFactor(): Float {
+        val t = today() ?: return 0f
+        val n = now()
+        val m = listOfNotNull(t.sunrise, t.sunset).minOfOrNull { kotlin.math.abs(java.time.Duration.between(it, n).toMinutes()) } ?: return 0f
+        return (1f - m / 75f).coerceIn(0f, 1f)
+    }
+
     fun currentHour(): HourPoint? {
         val n = now()
         return hours.lastOrNull { !it.time.isAfter(n) }
