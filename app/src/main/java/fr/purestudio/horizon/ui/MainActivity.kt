@@ -17,6 +17,16 @@ import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.RadioButton
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -193,6 +203,21 @@ private val TEXT_COLORS = listOf(
     0xFFFFFFFF, 0xFF9E9E9E, 0xFFFFD978, 0xFF8FD6F8, 0xFF9BE7B5, 0xFFFDAEBB, 0xFFE46A2E, 0xFF1B1F27
 ).map { it.toInt() }
 
+private enum class Page(val emoji: String, val title: String) {
+    APPEARANCE("🎨", "Apparence"),
+    CONTENT("🧩", "Éléments affichés"),
+    WEATHER("🌤️", "Météo & prévisions"),
+    CLOCK("🕒", "Heure & date"),
+    ICONS("✨", "Icônes"),
+    STEPS("👣", "Podomètre"),
+    LOCATION("📍", "Localisation"),
+    ACTIONS("👆", "Actions au clic"),
+    SYSTEM("⚙️", "Système & mises à jour")
+}
+
+private fun hhmm(millis: Long): String =
+    Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("HH:mm"))
+
 @Composable
 fun SettingsScreen(initialKind: WidgetKind, resumeTick: MutableIntState, onApplied: () -> Unit) {
     val ctx = LocalContext.current
@@ -207,6 +232,9 @@ fun SettingsScreen(initialKind: WidgetKind, resumeTick: MutableIntState, onAppli
     var refreshing by remember { mutableStateOf(false) }
     var picker by remember { mutableStateOf<String?>(null) }
     var update by remember { mutableStateOf<UpdateInfo?>(null) }
+    var page by remember { mutableStateOf<Page?>(null) }
+    var showPreview by remember { mutableStateOf(true) }
+    var confirmReset by remember { mutableStateOf(false) }
     val resumed = resumeTick.intValue
 
     fun doRefresh() {
@@ -265,6 +293,8 @@ fun SettingsScreen(initialKind: WidgetKind, resumeTick: MutableIntState, onAppli
         }
     }
 
+    BackHandler(enabled = page != null) { page = null }
+
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         bottomBar = {
@@ -275,7 +305,7 @@ fun SettingsScreen(initialKind: WidgetKind, resumeTick: MutableIntState, onAppli
                         .fillMaxWidth()
                         .navigationBarsPadding()
                         .padding(horizontal = 16.dp, vertical = 10.dp)
-                        .height(60.dp),
+                        .height(58.dp),
                     shape = RoundedCornerShape(22.dp)
                 ) {
                     Text(
@@ -286,23 +316,40 @@ fun SettingsScreen(initialKind: WidgetKind, resumeTick: MutableIntState, onAppli
             }
         }
     ) { padding ->
-        LazyColumn(
-            modifier = Modifier
+        Column(
+            Modifier
                 .fillMaxSize()
-                .padding(bottom = padding.calculateBottomPadding()),
+                .padding(bottom = padding.calculateBottomPadding())
+                .statusBarsPadding()
         ) {
-            // ---------- En-tete + apercu ----------
-            item {
-                Column(
-                    Modifier
-                        .statusBarsPadding()
-                        .padding(horizontal = 20.dp, vertical = 12.dp)
-                ) {
-                    Text("Horizon", fontSize = 32.sp, fontWeight = FontWeight.Bold)
-                    Hint("Heure, météo et pas — en un coup d'œil")
+            // ---------- Barre de titre ----------
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(start = 8.dp, end = 12.dp, top = 6.dp, bottom = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                val current = page
+                if (current != null) {
+                    IconButton(onClick = { page = null }) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Retour")
+                    }
+                    Text("${current.emoji}  ${current.title}", fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                } else {
+                    Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                        Text("Horizon", fontSize = 30.sp, fontWeight = FontWeight.Bold)
+                        Hint("Heure, météo et pas — en un coup d'œil")
+                    }
                 }
+                FilterChip(
+                    selected = showPreview,
+                    onClick = { showPreview = !showPreview },
+                    label = { Text(if (showPreview) "Aperçu ▴" else "Aperçu ▾") }
+                )
             }
-            item {
+
+            // ---------- Apercu (toujours visible) ----------
+            if (showPreview) {
                 Column(Modifier.padding(horizontal = 16.dp)) {
                     SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
                         WidgetKind.entries.forEachIndexed { i, k ->
@@ -313,351 +360,428 @@ fun SettingsScreen(initialKind: WidgetKind, resumeTick: MutableIntState, onAppli
                             ) { Text(k.label) }
                         }
                     }
-                    Spacer(Modifier.height(10.dp))
+                    Spacer(Modifier.height(8.dp))
                     WidgetPreview(kind, draft, weather, previewCond, tick + resumed)
-                    Spacer(Modifier.height(6.dp))
-                    ButtonRow {
-                        TonalButton("Ajouter à l'accueil", Modifier.weight(1f)) {
-                            val mgr = AppWidgetManager.getInstance(ctx)
-                            val cls = WidgetUpdater.providers.getValue(kind)
-                            if (mgr.isRequestPinAppWidgetSupported) {
-                                mgr.requestPinAppWidget(ComponentName(ctx, cls), null, null)
-                            } else toast(ctx, "Ajoutez le widget depuis l'écran d'accueil (appui long → Widgets)")
-                        }
-                        TonalButton(if (refreshing) "Actualisation…" else "Actualiser", Modifier.weight(1f), enabled = !refreshing) {
-                            doRefresh()
-                        }
+                    if (previewCond != PreviewCondition.CURRENT) {
+                        Hint("Aperçu simulé : ${previewCond.label} (le widget affiche la météo réelle)")
                     }
+                    Spacer(Modifier.height(4.dp))
                 }
             }
 
-            // ---------- Fond & transparence ----------
-            item {
-                SectionCard("Fond & transparence") {
-                    SliderRow("Opacité du fond", draft.opacity.toFloat(), 0f..100f, 5f, " %") {
-                        draft = draft.copy(opacity = it.toInt())
-                    }
-                    SliderRow("Arrondi des coins", draft.cornerRadius.toFloat(), 0f..40f, 2f, " dp") {
-                        draft = draft.copy(cornerRadius = it.toInt())
-                    }
-                    Label("Style du fond :")
-                    BgMode.entries.forEach { m ->
-                        val colors = BackgroundRenderer.swatch(ctx, m).map { Color(it) }
-                        Row(
-                            Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
-                                .clickable { draft = draft.copy(bgMode = m) }
-                                .padding(vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            androidx.compose.material3.RadioButton(
-                                selected = draft.bgMode == m, onClick = null,
-                                modifier = Modifier.padding(start = 4.dp, end = 10.dp)
-                            )
-                            Box(
-                                Modifier
-                                    .size(22.dp)
-                                    .clip(CircleShape)
-                                    .background(Brush.verticalGradient(colors))
-                                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape)
-                            )
-                            Text(m.label, fontSize = 16.sp, modifier = Modifier.padding(start = 10.dp, top = 8.dp, bottom = 8.dp))
-                        }
-                    }
-                    if (draft.bgMode == BgMode.DYNAMIC) {
-                        Label("Aperçu condition : ${previewCond.label}")
-                        TonalButton("Tester une autre condition (Soleil / Nuages / Pluie…)") {
-                            val all = PreviewCondition.entries
-                            previewCond = all[(previewCond.ordinal + 1) % all.size]
-                        }
-                    }
-                    HorizontalDivider(Modifier.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.outlineVariant)
-                    SwitchRow("Afficher le nom de la ville", draft.showCity) { draft = draft.copy(showCity = it) }
-                    SwitchRow("Afficher la date", draft.showDate) { draft = draft.copy(showDate = it) }
-                    SwitchRow("Afficher min / max du jour", draft.showMinMax) { draft = draft.copy(showMinMax = it) }
-                    SwitchRow("Afficher la condition (Ensoleillé…)", draft.showCondition, "Widgets 4×2 et 4×3") { draft = draft.copy(showCondition = it) }
-                    SwitchRow("Afficher ressenti · vent · humidité", draft.showDetails, "Widget 4×3 uniquement") { draft = draft.copy(showDetails = it) }
-                }
-            }
-
-            // ---------- Podometre ----------
-            item {
-                val hasSensor = Repository.hasStepSensor(ctx)
-                val hasPerm = remember(tick, resumed) { Repository.hasStepPermission(ctx) }
-                val steps = remember(tick, resumed) { Repository.stepsToday(ctx) }
-                var custom by remember { mutableStateOf(draft.stepsIcon) }
-                SectionCard("Podomètre") {
-                    SwitchRow("Afficher le podomètre (pas du jour)", draft.showSteps) { draft = draft.copy(showSteps = it) }
-                    when {
-                        !hasSensor -> Hint("Aucun capteur de pas détecté sur ce téléphone.", MaterialTheme.colorScheme.error)
-                        !hasPerm -> {
-                            Hint("Autorisation « Activité physique » nécessaire.", MaterialTheme.colorScheme.error)
-                            TonalButton("Autoriser le podomètre") {
-                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) stepLauncher.launch(Manifest.permission.ACTIVITY_RECOGNITION)
-                            }
-                        }
-                        else -> Hint(
-                            "Podomètre actif · ${draft.stepsIcon} ${NumberFormat.getIntegerInstance(Locale.FRANCE).format(steps ?: 0)} aujourd'hui " +
-                                    "(capteur matériel, sans Google · appui sur le compteur du widget pour actualiser)."
-                        )
-                    }
-                    SliderRow("Taille du podomètre", draft.stepsSize, 10f..22f, 1f, " sp") { draft = draft.copy(stepsSize = it) }
-                    Label("Icône du podomètre :")
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        STEP_ICONS.forEach { e ->
-                            val sel = draft.stepsIcon == e
-                            Box(
-                                Modifier
-                                    .size(52.dp)
-                                    .clip(RoundedCornerShape(16.dp))
-                                    .background(if (sel) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.background)
-                                    .border(
-                                        if (sel) 2.dp else 1.dp,
-                                        if (sel) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
-                                        RoundedCornerShape(16.dp)
-                                    )
-                                    .clickable { draft = draft.copy(stepsIcon = e); custom = e },
-                                contentAlignment = Alignment.Center
-                            ) { Text(e, fontSize = 24.sp) }
-                        }
-                    }
-                    Spacer(Modifier.height(8.dp))
-                    ButtonRow {
-                        OutlinedTextField(
-                            value = custom, onValueChange = { custom = it.take(4) },
-                            singleLine = true, modifier = Modifier.weight(1f),
-                            shape = RoundedCornerShape(16.dp), placeholder = { Text("Votre émoji") }
-                        )
-                        TonalButton("Appliquer", Modifier) { if (custom.isNotBlank()) draft = draft.copy(stepsIcon = custom.trim()) }
-                    }
-                    TonalButton("Remettre à 0", Modifier) {
-                        Repository.resetSteps(ctx)
-                        WidgetUpdater.updateAll(ctx)
-                        tick++
-                    }
-                }
-            }
-
-            // ---------- Icones ----------
-            item {
-                IconsSection(draft) { draft = it }
-            }
-
-            // ---------- Actions au clic ----------
-            item {
-                SectionCard("Actions au clic sur le widget") {
-                    Label("Clic sur l'heure / la date :")
-                    RadioGroup(ClockTap.entries, draft.clockTap, { it.label }) { draft = draft.copy(clockTap = it) }
-                    if (draft.clockTap == ClockTap.APP) {
-                        Hint("Application : " + if (draft.clockApp.isBlank()) "aucune (Horloge système)" else appLabel(ctx, draft.clockApp))
-                        TonalButton("Choisir l'application Horloge") { picker = "clock" }
-                    }
-                    Label("Clic sur les prévisions ou la température :")
-                    RadioGroup(WeatherTap.entries, draft.weatherTap, { it.label }) { draft = draft.copy(weatherTap = it) }
-                    if (draft.weatherTap == WeatherTap.APP_REFRESH) {
-                        val auto = remember { WeatherApps.detect(ctx) }
-                        Hint(
-                            "Application : " + if (draft.weatherApp.isNotBlank()) appLabel(ctx, draft.weatherApp)
-                            else "Détection auto (" + (auto?.let { appLabel(ctx, it) } ?: "Horizon") + ")"
-                        )
-                        TonalButton("Choisir l'application Météo") { picker = "weather" }
-                    }
-                    SwitchRow(
-                        "Raccourci discret vers les réglages",
-                        draft.showSettingsShortcut,
-                        "Petit « ⋯ » à côté du nom de la ville"
-                    ) { draft = draft.copy(showSettingsShortcut = it) }
-                    Hint("Appui sur la ville ou le podomètre : actualisation rapide.")
-                }
-            }
-
-            // ---------- Previsions ----------
-            item {
-                SectionCard("Zone des prévisions", "Widgets 4×2 et 4×3 · jusqu'à 7 heures ou 7 jours.") {
-                    RadioGroup(ForecastMode.entries, draft.forecastMode, { it.label }) { draft = draft.copy(forecastMode = it) }
-                    if (draft.forecastMode == ForecastMode.HOURLY) {
-                        SliderRow("Nombre de créneaux d'1 h", draft.forecastCount.toFloat(), 2f..7f, 1f) {
-                            draft = draft.copy(forecastCount = it.toInt())
-                        }
-                    }
-                    if (draft.forecastMode == ForecastMode.DAILY) {
-                        Hint("Semaine en cours, du lundi au dimanche. Les jours passés sont estompés.")
-                    }
-                    if (draft.forecastMode != ForecastMode.HIDDEN) {
-                        SwitchRow("Mettre en avant l'heure en cours / aujourd'hui", draft.highlightFirst) { draft = draft.copy(highlightFirst = it) }
-                    }
-                }
-            }
-
-            // ---------- Couleur du texte ----------
-            item {
-                var hex by remember { mutableStateOf(String.format("#%06X", 0xFFFFFF and draft.textColor)) }
-                SectionCard("Couleur du texte") {
-                    SwitchRow("Automatique (selon le fond)", draft.autoTextColor) { draft = draft.copy(autoTextColor = it) }
-                    Label("Couleur active : " + if (draft.autoTextColor) "Automatique" else String.format("#%06X", 0xFFFFFF and draft.textColor))
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        TEXT_COLORS.forEach { c ->
-                            val sel = !draft.autoTextColor && draft.textColor == c
-                            Box(
-                                Modifier
-                                    .size(46.dp)
-                                    .clip(CircleShape)
-                                    .background(Color(c))
-                                    .border(if (sel) 3.dp else 1.dp, if (sel) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant, CircleShape)
-                                    .clickable {
-                                        draft = draft.copy(autoTextColor = false, textColor = c)
-                                        hex = String.format("#%06X", 0xFFFFFF and c)
+            // ---------- Contenu ----------
+            LazyColumn(Modifier.fillMaxSize()) {
+                when (page) {
+                    null -> {
+                        item {
+                            Column(Modifier.padding(horizontal = 16.dp)) {
+                                ButtonRow {
+                                    TonalButton("➕ Ajouter à l'accueil", Modifier.weight(1f)) {
+                                        val mgr = AppWidgetManager.getInstance(ctx)
+                                        val cls = WidgetUpdater.providers.getValue(kind)
+                                        if (mgr.isRequestPinAppWidgetSupported) {
+                                            mgr.requestPinAppWidget(ComponentName(ctx, cls), null, null)
+                                        } else toast(ctx, "Ajoutez le widget depuis l'écran d'accueil (appui long → Widgets)")
                                     }
-                            )
+                                    TonalButton(if (refreshing) "Actualisation…" else "↻ Actualiser", Modifier.weight(1f), enabled = !refreshing) {
+                                        doRefresh()
+                                    }
+                                }
+                                StatusLine(draft, tick + resumed)
+                            }
                         }
+                        item { GroupTitle("Personnaliser") }
+                        item {
+                            MenuCard(
+                                listOf(
+                                    Page.APPEARANCE to "${draft.bgMode.label.substringBefore(" (")} · opacité ${draft.opacity} %",
+                                    Page.CONTENT to contentSummary(draft),
+                                    Page.ICONS to draft.iconStyle.label.substringBefore(" ("),
+                                    Page.CLOCK to "${if (draft.hourFormat == HourFormat.AUTO) "Format système" else draft.hourFormat.label.substringBefore(" (")} · " +
+                                            LocalDateTime.now().format(DateTimeFormatter.ofPattern(draft.dateFormat.pattern, Locale.FRANCE))
+                                )
+                            ) { page = it }
+                        }
+                        item { GroupTitle("Données") }
+                        item {
+                            MenuCard(
+                                listOf(
+                                    Page.WEATHER to "${draft.forecastMode.label.substringBefore(" (")} · ${draft.source.label.substringBefore(" (").substringBefore(" —")}",
+                                    Page.LOCATION to if (draft.locationMode == LocationMode.MANUAL && draft.manualName.isNotBlank()) draft.manualName
+                                    else "GPS · ${Repository.locationName(ctx, draft)}",
+                                    Page.STEPS to if (draft.showSteps) "Affiché · ${draft.stepsIcon}" else "Masqué"
+                                )
+                            ) { page = it }
+                        }
+                        item { GroupTitle("Comportement") }
+                        item {
+                            MenuCard(
+                                listOf(
+                                    Page.ACTIONS to "Heure : ${draft.clockTap.label.substringBefore(" (").lowercase()} · Météo : ${draft.weatherTap.label.substringBefore(" (").lowercase()}",
+                                    Page.SYSTEM to "v${BuildConfig.VERSION_NAME} · mises à jour ${if (draft.autoUpdate) "auto" else "manuelles"}"
+                                )
+                            ) { page = it }
+                        }
+                        item { Spacer(Modifier.height(12.dp)) }
                     }
-                    Spacer(Modifier.height(8.dp))
-                    ButtonRow {
-                        OutlinedTextField(
-                            value = hex, onValueChange = { hex = it.take(9) }, singleLine = true,
-                            modifier = Modifier.weight(1f), shape = RoundedCornerShape(16.dp)
-                        )
-                        TonalButton("Appliquer Hex", Modifier) {
-                            try {
-                                val c = android.graphics.Color.parseColor(if (hex.startsWith("#")) hex else "#$hex")
-                                draft = draft.copy(autoTextColor = false, textColor = c or (0xFF shl 24))
-                            } catch (e: Exception) {
-                                toast(ctx, "Couleur invalide (ex. : #FFFFFF)")
+
+                    // ================= APPARENCE =================
+                    Page.APPEARANCE -> {
+                        item {
+                            SectionCard("Fond") {
+                                BgMode.entries.forEach { m ->
+                                    val colors = BackgroundRenderer.swatch(ctx, m).map { Color(it) }
+                                    Row(
+                                        Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .clickable { draft = draft.copy(bgMode = m) }
+                                            .padding(vertical = 4.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        RadioButton(selected = draft.bgMode == m, onClick = null, modifier = Modifier.padding(start = 4.dp, end = 10.dp))
+                                        Box(
+                                            Modifier
+                                                .size(22.dp)
+                                                .clip(CircleShape)
+                                                .background(Brush.verticalGradient(colors))
+                                                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape)
+                                        )
+                                        Text(m.label, fontSize = 16.sp, modifier = Modifier.padding(start = 10.dp, top = 8.dp, bottom = 8.dp))
+                                    }
+                                }
+                                if (draft.bgMode == BgMode.DYNAMIC) {
+                                    Label("Tester une condition dans l'aperçu :")
+                                    ChipRow(PreviewCondition.entries, previewCond, { it.label }) { previewCond = it }
+                                }
+                            }
+                        }
+                        item {
+                            SectionCard("Transparence & forme") {
+                                SliderRow("Opacité du fond", draft.opacity.toFloat(), 0f..100f, 5f, " %") { draft = draft.copy(opacity = it.toInt()) }
+                                SliderRow("Arrondi des coins", draft.cornerRadius.toFloat(), 0f..40f, 2f, " dp") { draft = draft.copy(cornerRadius = it.toInt()) }
+                            }
+                        }
+                        item {
+                            var hex by remember { mutableStateOf(String.format("#%06X", 0xFFFFFF and draft.textColor)) }
+                            SectionCard("Couleur du texte") {
+                                SwitchRow("Automatique (selon le fond)", draft.autoTextColor) { draft = draft.copy(autoTextColor = it) }
+                                Spacer(Modifier.height(6.dp))
+                                FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    TEXT_COLORS.forEach { c ->
+                                        val sel = !draft.autoTextColor && draft.textColor == c
+                                        Box(
+                                            Modifier
+                                                .size(44.dp)
+                                                .clip(CircleShape)
+                                                .background(Color(c))
+                                                .border(if (sel) 3.dp else 1.dp, if (sel) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant, CircleShape)
+                                                .clickable {
+                                                    draft = draft.copy(autoTextColor = false, textColor = c)
+                                                    hex = String.format("#%06X", 0xFFFFFF and c)
+                                                }
+                                        )
+                                    }
+                                }
+                                Spacer(Modifier.height(8.dp))
+                                ButtonRow {
+                                    OutlinedTextField(
+                                        value = hex, onValueChange = { hex = it.take(9) }, singleLine = true,
+                                        modifier = Modifier.weight(1f), shape = RoundedCornerShape(16.dp), label = { Text("Code hex") }
+                                    )
+                                    TonalButton("Appliquer", Modifier) {
+                                        try {
+                                            val c = android.graphics.Color.parseColor(if (hex.startsWith("#")) hex else "#$hex")
+                                            draft = draft.copy(autoTextColor = false, textColor = c or (0xFF shl 24))
+                                        } catch (e: Exception) {
+                                            toast(ctx, "Couleur invalide (ex. : #FFFFFF)")
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        item {
+                            SectionCard("Tailles du texte", "Valeurs du 4×3 ; le 4×2 et le 4×1 s'adaptent automatiquement.") {
+                                SliderRow("Heure", draft.clockSize, 30f..96f, 1f, " sp") { draft = draft.copy(clockSize = it) }
+                                SliderRow("Date", draft.dateSize, 10f..26f, 1f, " sp") { draft = draft.copy(dateSize = it) }
+                                SliderRow("Nom de la ville", draft.citySize, 10f..24f, 1f, " sp") { draft = draft.copy(citySize = it) }
+                                SliderRow("Température", draft.tempSize, 20f..72f, 1f, " sp") { draft = draft.copy(tempSize = it) }
+                                SliderRow("Prévisions", draft.forecastSize, 10f..22f, 1f, " sp") { draft = draft.copy(forecastSize = it) }
+                                SliderRow("Podomètre", draft.stepsSize, 10f..22f, 1f, " sp") { draft = draft.copy(stepsSize = it) }
+                                TonalButton("Tailles par défaut", Modifier) {
+                                    val d = Settings()
+                                    draft = draft.copy(
+                                        clockSize = d.clockSize, dateSize = d.dateSize, citySize = d.citySize,
+                                        tempSize = d.tempSize, forecastSize = d.forecastSize, stepsSize = d.stepsSize
+                                    )
+                                }
                             }
                         }
                     }
-                }
-            }
 
-            // ---------- Tailles ----------
-            item {
-                SectionCard("Tailles de police", "Valeurs du widget 4×3 ; les autres tailles s'adaptent.") {
-                    SliderRow("Date", draft.dateSize, 10f..26f, 1f, " sp") { draft = draft.copy(dateSize = it) }
-                    SliderRow("Heure", draft.clockSize, 30f..96f, 1f, " sp") { draft = draft.copy(clockSize = it) }
-                    SliderRow("Nom de la ville", draft.citySize, 10f..24f, 1f, " sp") { draft = draft.copy(citySize = it) }
-                    SliderRow("Température", draft.tempSize, 20f..72f, 1f, " sp") { draft = draft.copy(tempSize = it) }
-                    SliderRow("Prévisions", draft.forecastSize, 10f..22f, 1f, " sp") { draft = draft.copy(forecastSize = it) }
-                }
-            }
-
-            // ---------- Format heure ----------
-            item {
-                val now = remember(resumed) { LocalDateTime.now() }
-                val sys24 = android.text.format.DateFormat.is24HourFormat(ctx)
-                SectionCard("Format de l'heure") {
-                    RadioGroup(HourFormat.entries, draft.hourFormat, {
-                        when (it) {
-                            HourFormat.AUTO -> "Automatique (${if (sys24) "24h" else "12h"} système)"
-                            HourFormat.H24 -> "24 heures (${now.format(DateTimeFormatter.ofPattern("HH:mm"))})"
-                            HourFormat.H12 -> "12 heures (${now.format(DateTimeFormatter.ofPattern("h:mm a", Locale.US))})"
+                    // ================= ELEMENTS AFFICHES =================
+                    Page.CONTENT -> item {
+                        SectionCard("Ce que montre le widget", "Activez ou masquez chaque élément.") {
+                            SwitchRow("📅  Date", draft.showDate) { draft = draft.copy(showDate = it) }
+                            SwitchRow("📍  Nom de la ville", draft.showCity) { draft = draft.copy(showCity = it) }
+                            SwitchRow("🌡️  Min / max du jour", draft.showMinMax) { draft = draft.copy(showMinMax = it) }
+                            SwitchRow("☁️  Condition (Ensoleillé…)", draft.showCondition, "Widget 4×3") { draft = draft.copy(showCondition = it) }
+                            SwitchRow("💨  Ressenti · vent · humidité", draft.showDetails, "Widget 4×3") { draft = draft.copy(showDetails = it) }
+                            SwitchRow("👣  Podomètre", draft.showSteps, "Widgets 4×2 et 4×3") { draft = draft.copy(showSteps = it) }
+                            SwitchRow(
+                                "📊  Prévisions",
+                                draft.forecastMode != ForecastMode.HIDDEN,
+                                "Widgets 4×2 et 4×3 · réglages dans Météo & prévisions"
+                            ) { on ->
+                                draft = draft.copy(forecastMode = if (on) ForecastMode.HOURLY else ForecastMode.HIDDEN)
+                            }
+                            SwitchRow("⋯  Raccourci discret vers les réglages", draft.showSettingsShortcut) { draft = draft.copy(showSettingsShortcut = it) }
                         }
-                    }) { draft = draft.copy(hourFormat = it) }
-                    SwitchRow("Afficher les secondes", draft.showSeconds, "Consomme un peu plus de batterie") { draft = draft.copy(showSeconds = it) }
-                }
-            }
-
-            // ---------- Format date ----------
-            item {
-                val today = remember(resumed) { LocalDateTime.now() }
-                SectionCard("Format de la date") {
-                    RadioGroup(DateFormat.entries, draft.dateFormat, {
-                        today.format(DateTimeFormatter.ofPattern(it.pattern, Locale.FRANCE))
-                    }) { draft = draft.copy(dateFormat = it) }
-                }
-            }
-
-            // ---------- Source meteo ----------
-            item {
-                val last = remember(tick, resumed) { Repository.lastSync(ctx) }
-                val err = remember(tick, resumed) { Repository.lastError(ctx) }
-                val src = remember(tick, resumed) { Repository.lastSource(ctx) }
-                SectionCard(
-                    "Source météo (sans clé API)",
-                    if (last == 0L) "Dernière synchro : jamais"
-                    else "Dernière synchro : $src à " +
-                            Instant.ofEpochMilli(last).atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("HH:mm"))
-                ) {
-                    if (err.isNotBlank()) Hint(err, MaterialTheme.colorScheme.error)
-                    RadioGroup(WeatherSource.entries, draft.source, { it.label }) { draft = draft.copy(source = it) }
-                    Label("Unité de température :")
-                    ChipRow(TempUnit.entries, draft.tempUnit, { it.label }) { draft = draft.copy(tempUnit = it) }
-                    Label("Vitesse du vent :")
-                    ChipRow(WindUnit.entries, draft.windUnit, { it.label }) { draft = draft.copy(windUnit = it) }
-                    Label("Actualisation automatique :")
-                    ChipRow(listOf(15, 30, 60, 120, 180), draft.refreshMinutes, { if (it < 60) "$it min" else "${it / 60} h" }) {
-                        draft = draft.copy(refreshMinutes = it)
                     }
-                }
-            }
 
-            // ---------- Localisation ----------
-            item {
-                LocationSection(
-                    draft = draft,
-                    permTick = tick + resumed,
-                    onChange = { draft = it },
-                    onAskLocation = {
-                        locLauncher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
-                    },
-                    onAskBackground = {
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) bgLocLauncher.launch(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
-                    }
-                )
-            }
-
-            // ---------- Systeme ----------
-            item {
-                val pm = ctx.getSystemService(Context.POWER_SERVICE) as PowerManager
-                val unrestricted = remember(resumed) { pm.isIgnoringBatteryOptimizations(ctx.packageName) }
-                var checking by remember { mutableStateOf(false) }
-                SectionCard("Système") {
-                    Hint(
-                        if (unrestricted) "Batterie : non restreinte (OK)" else "Batterie : optimisée — le widget peut s'actualiser moins souvent",
-                        if (unrestricted) Color(0xFF16A34A) else MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    if (!unrestricted) {
-                        TonalButton("Autoriser l'activité en arrière-plan") {
-                            try {
-                                @SuppressLint("BatteryLife")
-                                val i = Intent(SysSettings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:${ctx.packageName}"))
-                                ctx.startActivity(i)
-                            } catch (e: Exception) {
-                                ctx.startActivity(Intent(SysSettings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+                    // ================= METEO =================
+                    Page.WEATHER -> {
+                        item {
+                            SectionCard("Prévisions", "Widgets 4×2 et 4×3.") {
+                                RadioGroup(ForecastMode.entries, draft.forecastMode, { it.label }) { draft = draft.copy(forecastMode = it) }
+                                if (draft.forecastMode == ForecastMode.HOURLY) {
+                                    SliderRow("Nombre de créneaux d'1 h", draft.forecastCount.toFloat(), 2f..7f, 1f) { draft = draft.copy(forecastCount = it.toInt()) }
+                                }
+                                if (draft.forecastMode == ForecastMode.DAILY) {
+                                    Hint("Semaine en cours, du lundi au dimanche. Les jours passés sont estompés.")
+                                }
+                                if (draft.forecastMode != ForecastMode.HIDDEN) {
+                                    SwitchRow("Mettre en avant l'heure en cours / aujourd'hui", draft.highlightFirst) { draft = draft.copy(highlightFirst = it) }
+                                }
+                            }
+                        }
+                        item {
+                            SectionCard("Unités") {
+                                Label("Température")
+                                ChipRow(TempUnit.entries, draft.tempUnit, { it.label }) { draft = draft.copy(tempUnit = it) }
+                                Label("Vent")
+                                ChipRow(WindUnit.entries, draft.windUnit, { it.label }) { draft = draft.copy(windUnit = it) }
+                            }
+                        }
+                        item {
+                            val last = remember(tick, resumed) { Repository.lastSync(ctx) }
+                            val err = remember(tick, resumed) { Repository.lastError(ctx) }
+                            val src = remember(tick, resumed) { Repository.lastSource(ctx) }
+                            SectionCard(
+                                "Source & actualisation",
+                                if (last == 0L) "Dernière synchro : jamais" else "Dernière synchro : $src à ${hhmm(last)}"
+                            ) {
+                                if (err.isNotBlank()) Hint(err, MaterialTheme.colorScheme.error)
+                                Label("Modèle météo (gratuit, sans clé API)")
+                                RadioGroup(WeatherSource.entries, draft.source, { it.label }) { draft = draft.copy(source = it) }
+                                Label("Actualisation automatique")
+                                ChipRow(listOf(15, 30, 60, 120, 180), draft.refreshMinutes, { if (it < 60) "$it min" else "${it / 60} h" }) {
+                                    draft = draft.copy(refreshMinutes = it)
+                                }
+                                TonalButton(if (refreshing) "Actualisation…" else "↻ Actualiser maintenant", enabled = !refreshing) { doRefresh() }
                             }
                         }
                     }
-                    TonalButton("Infos appli (batterie / lancement auto)") {
-                        ctx.startActivity(Intent(SysSettings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${ctx.packageName}")))
+
+                    // ================= HEURE & DATE =================
+                    Page.CLOCK -> {
+                        item {
+                            val now = remember(resumed) { LocalDateTime.now() }
+                            val sys24 = android.text.format.DateFormat.is24HourFormat(ctx)
+                            SectionCard("Heure") {
+                                RadioGroup(HourFormat.entries, draft.hourFormat, {
+                                    when (it) {
+                                        HourFormat.AUTO -> "Automatique (${if (sys24) "24 h" else "12 h"}, comme le téléphone)"
+                                        HourFormat.H24 -> "24 heures (${now.format(DateTimeFormatter.ofPattern("HH:mm"))})"
+                                        HourFormat.H12 -> "12 heures (${now.format(DateTimeFormatter.ofPattern("h:mm a", Locale.US))})"
+                                    }
+                                }) { draft = draft.copy(hourFormat = it) }
+                                SwitchRow("Afficher les secondes", draft.showSeconds, "Consomme un peu plus de batterie") { draft = draft.copy(showSeconds = it) }
+                            }
+                        }
+                        item {
+                            val today = remember(resumed) { LocalDateTime.now() }
+                            SectionCard("Date") {
+                                RadioGroup(DateFormat.entries, draft.dateFormat, {
+                                    today.format(DateTimeFormatter.ofPattern(it.pattern, Locale.FRANCE))
+                                }) { draft = draft.copy(dateFormat = it) }
+                            }
+                        }
                     }
-                    Label("Version installée : v${BuildConfig.VERSION_NAME} (code ${BuildConfig.VERSION_CODE})")
-                    SwitchRow(
-                        "Mises à jour automatiques",
-                        draft.autoUpdate,
-                        "Téléchargées en Wi-Fi depuis GitHub, puis une notification propose l'installation"
-                    ) {
-                        draft = draft.copy(autoUpdate = it)
-                        if (it && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                    }
-                    val ready = remember(resumed, tick) { Updater.readyApk(ctx) }
-                    if (ready != null) {
-                        Hint("Une mise à jour est déjà téléchargée.", Color(0xFF16A34A))
-                        TonalButton("Installer la mise à jour") { Updater.install(ctx, ready) }
-                    }
-                    TonalButton(if (checking) "Vérification…" else "Vérifier les mises à jour (GitHub)", enabled = !checking) {
-                        checking = true
-                        scope.launch {
-                            val info = Updater.check()
-                            checking = false
+
+                    // ================= ICONES =================
+                    Page.ICONS -> item { IconsSection(draft) { draft = it } }
+
+                    // ================= PODOMETRE =================
+                    Page.STEPS -> item {
+                        val hasSensor = Repository.hasStepSensor(ctx)
+                        val hasPerm = remember(tick, resumed) { Repository.hasStepPermission(ctx) }
+                        val steps = remember(tick, resumed) { Repository.stepsToday(ctx) }
+                        var custom by remember { mutableStateOf(draft.stepsIcon) }
+                        SectionCard("Podomètre", "Capteur du téléphone, sans compte Google.") {
+                            SwitchRow("Afficher les pas du jour", draft.showSteps) { draft = draft.copy(showSteps = it) }
                             when {
-                                info == null -> toast(ctx, "Impossible de joindre GitHub")
-                                info.versionCode > BuildConfig.VERSION_CODE -> update = info
-                                else -> toast(ctx, "Vous avez la dernière version ✓")
+                                !hasSensor -> Hint("Aucun capteur de pas détecté sur ce téléphone.", MaterialTheme.colorScheme.error)
+                                !hasPerm -> {
+                                    Hint("Autorisation « Activité physique » nécessaire.", MaterialTheme.colorScheme.error)
+                                    TonalButton("Autoriser le podomètre") {
+                                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) stepLauncher.launch(Manifest.permission.ACTIVITY_RECOGNITION)
+                                    }
+                                }
+                                else -> Hint(
+                                    "Actif · ${NumberFormat.getIntegerInstance(Locale.FRANCE).format(steps ?: 0)} pas aujourd'hui. Appuyez sur le compteur du widget pour l'actualiser.",
+                                    Color(0xFF16A34A)
+                                )
+                            }
+                            Label("Icône")
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                STEP_ICONS.forEach { e ->
+                                    val sel = draft.stepsIcon == e
+                                    Box(
+                                        Modifier
+                                            .size(50.dp)
+                                            .clip(RoundedCornerShape(16.dp))
+                                            .background(if (sel) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.background)
+                                            .border(
+                                                if (sel) 2.dp else 1.dp,
+                                                if (sel) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+                                                RoundedCornerShape(16.dp)
+                                            )
+                                            .clickable { draft = draft.copy(stepsIcon = e); custom = e },
+                                        contentAlignment = Alignment.Center
+                                    ) { Text(e, fontSize = 24.sp) }
+                                }
+                            }
+                            Spacer(Modifier.height(8.dp))
+                            ButtonRow {
+                                OutlinedTextField(
+                                    value = custom, onValueChange = { custom = it.take(4) },
+                                    singleLine = true, modifier = Modifier.weight(1f),
+                                    shape = RoundedCornerShape(16.dp), label = { Text("Votre émoji") }
+                                )
+                                TonalButton("Appliquer", Modifier) { if (custom.isNotBlank()) draft = draft.copy(stepsIcon = custom.trim()) }
+                            }
+                            SliderRow("Taille", draft.stepsSize, 10f..22f, 1f, " sp") { draft = draft.copy(stepsSize = it) }
+                            TonalButton("Remettre le compteur à 0", Modifier) {
+                                Repository.resetSteps(ctx)
+                                WidgetUpdater.updateAll(ctx)
+                                tick++
+                            }
+                        }
+                    }
+
+                    // ================= LOCALISATION =================
+                    Page.LOCATION -> item {
+                        LocationSection(
+                            draft = draft,
+                            permTick = tick + resumed,
+                            onChange = { draft = it },
+                            onAskLocation = {
+                                locLauncher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
+                            },
+                            onAskBackground = {
+                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) bgLocLauncher.launch(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
+                            }
+                        )
+                    }
+
+                    // ================= ACTIONS =================
+                    Page.ACTIONS -> {
+                        item {
+                            SectionCard("Appui sur l'heure ou la date") {
+                                RadioGroup(ClockTap.entries, draft.clockTap, { it.label }) { draft = draft.copy(clockTap = it) }
+                                if (draft.clockTap == ClockTap.APP) {
+                                    Hint("Application : " + if (draft.clockApp.isBlank()) "aucune (Horloge système)" else appLabel(ctx, draft.clockApp))
+                                    TonalButton("Choisir l'application") { picker = "clock" }
+                                }
+                            }
+                        }
+                        item {
+                            SectionCard("Appui sur la météo ou les prévisions") {
+                                RadioGroup(WeatherTap.entries, draft.weatherTap, { it.label }) { draft = draft.copy(weatherTap = it) }
+                                if (draft.weatherTap == WeatherTap.APP_REFRESH) {
+                                    val auto = remember { WeatherApps.detect(ctx) }
+                                    Hint(
+                                        "Application : " + if (draft.weatherApp.isNotBlank()) appLabel(ctx, draft.weatherApp)
+                                        else "détection auto (" + (auto?.let { appLabel(ctx, it) } ?: "Horizon") + ")"
+                                    )
+                                    TonalButton("Choisir l'application") { picker = "weather" }
+                                }
+                            }
+                        }
+                        item {
+                            SectionCard("Autres zones") {
+                                Hint("Appui sur la ville ou le podomètre : actualisation rapide.")
+                                SwitchRow("Raccourci « ⋯ » vers les réglages", draft.showSettingsShortcut) { draft = draft.copy(showSettingsShortcut = it) }
+                            }
+                        }
+                    }
+
+                    // ================= SYSTEME =================
+                    Page.SYSTEM -> {
+                        item {
+                            var checking by remember { mutableStateOf(false) }
+                            val ready = remember(resumed, tick) { Updater.readyApk(ctx) }
+                            SectionCard("Mises à jour", "Version installée : v${BuildConfig.VERSION_NAME} (code ${BuildConfig.VERSION_CODE})") {
+                                SwitchRow(
+                                    "Mises à jour automatiques",
+                                    draft.autoUpdate,
+                                    "Téléchargées en Wi-Fi, puis une notification propose l'installation"
+                                ) {
+                                    draft = draft.copy(autoUpdate = it)
+                                    if (it && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                }
+                                if (ready != null) {
+                                    Hint("Une mise à jour est déjà téléchargée.", Color(0xFF16A34A))
+                                    TonalButton("Installer la mise à jour") { Updater.install(ctx, ready) }
+                                }
+                                TonalButton(if (checking) "Vérification…" else "Vérifier maintenant", enabled = !checking) {
+                                    checking = true
+                                    scope.launch {
+                                        val info = Updater.check()
+                                        checking = false
+                                        when {
+                                            info == null -> toast(ctx, "Impossible de joindre GitHub")
+                                            info.versionCode > BuildConfig.VERSION_CODE -> update = info
+                                            else -> toast(ctx, "Vous avez la dernière version ✓")
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        item {
+                            val pm = ctx.getSystemService(Context.POWER_SERVICE) as PowerManager
+                            val unrestricted = remember(resumed) { pm.isIgnoringBatteryOptimizations(ctx.packageName) }
+                            SectionCard("Batterie & arrière-plan") {
+                                Hint(
+                                    if (unrestricted) "Batterie : non restreinte ✓" else "Batterie optimisée : le widget peut s'actualiser moins souvent.",
+                                    if (unrestricted) Color(0xFF16A34A) else MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                if (!unrestricted) {
+                                    TonalButton("Autoriser l'activité en arrière-plan") {
+                                        try {
+                                            @SuppressLint("BatteryLife")
+                                            val i = Intent(SysSettings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:${ctx.packageName}"))
+                                            ctx.startActivity(i)
+                                        } catch (e: Exception) {
+                                            ctx.startActivity(Intent(SysSettings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+                                        }
+                                    }
+                                }
+                                TonalButton("Infos de l'appli (autorisations, lancement auto)") {
+                                    ctx.startActivity(Intent(SysSettings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${ctx.packageName}")))
+                                }
+                            }
+                        }
+                        item {
+                            SectionCard("Réinitialiser") {
+                                Hint("Remet tous les réglages par défaut (la ville choisie est conservée).")
+                                TonalButton("Réglages par défaut", Modifier) { confirmReset = true }
                             }
                         }
                     }
                 }
-                Spacer(Modifier.height(16.dp))
+                item { Spacer(Modifier.height(12.dp)) }
             }
         }
     }
@@ -671,6 +795,24 @@ fun SettingsScreen(initialKind: WidgetKind, resumeTick: MutableIntState, onAppli
                 draft = if (target == "clock") draft.copy(clockApp = pkg) else draft.copy(weatherApp = pkg)
                 picker = null
             }
+        )
+    }
+
+    if (confirmReset) {
+        AlertDialog(
+            onDismissRequest = { confirmReset = false },
+            title = { Text("Réglages par défaut ?") },
+            text = { Text("Tous les réglages reviendront à leur valeur d'origine. Pensez à appuyer sur « Appliquer au widget ».") },
+            confirmButton = {
+                TextButton(onClick = {
+                    draft = Settings(
+                        locationMode = draft.locationMode, manualName = draft.manualName,
+                        manualLat = draft.manualLat, manualLon = draft.manualLon
+                    )
+                    confirmReset = false
+                }) { Text("Réinitialiser") }
+            },
+            dismissButton = { TextButton(onClick = { confirmReset = false }) { Text("Annuler") } }
         )
     }
 
@@ -705,6 +847,91 @@ fun SettingsScreen(initialKind: WidgetKind, resumeTick: MutableIntState, onAppli
             dismissButton = { TextButton(enabled = progress == null, onClick = { update = null }) { Text("Plus tard") } }
         )
     }
+}
+
+private fun contentSummary(s: Settings): String {
+    val on = listOfNotNull(
+        "date".takeIf { s.showDate },
+        "ville".takeIf { s.showCity },
+        "min/max".takeIf { s.showMinMax },
+        "pas".takeIf { s.showSteps },
+        "prévisions".takeIf { s.forecastMode != ForecastMode.HIDDEN },
+        "détails".takeIf { s.showDetails }
+    )
+    return if (on.isEmpty()) "Heure et température seules" else on.joinToString(" · ").replaceFirstChar { it.uppercase() }
+}
+
+@Composable
+private fun GroupTitle(text: String) {
+    Text(
+        text.uppercase(Locale.FRANCE),
+        fontSize = 13.sp,
+        fontWeight = FontWeight.SemiBold,
+        letterSpacing = 1.sp,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = Modifier.padding(start = 28.dp, top = 18.dp, bottom = 2.dp)
+    )
+}
+
+@Composable
+private fun MenuCard(entries: List<Pair<Page, String>>, onOpen: (Page) -> Unit) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 6.dp),
+        shape = RoundedCornerShape(24.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+    ) {
+        entries.forEachIndexed { i, (p, summary) ->
+            if (i > 0) HorizontalDivider(Modifier.padding(start = 72.dp), color = MaterialTheme.colorScheme.outlineVariant)
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clickable { onOpen(p) }
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    Modifier
+                        .size(42.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(MaterialTheme.colorScheme.primaryContainer),
+                    contentAlignment = Alignment.Center
+                ) { Text(p.emoji, fontSize = 20.sp) }
+                Column(
+                    Modifier
+                        .weight(1f)
+                        .padding(start = 14.dp)
+                ) {
+                    Text(p.title, fontSize = 17.sp, fontWeight = FontWeight.Medium)
+                    Text(
+                        summary, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Text("›", fontSize = 26.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
+}
+
+@Composable
+private fun StatusLine(s: Settings, tick: Int) {
+    val ctx = LocalContext.current
+    val last = remember(tick) { Repository.lastSync(ctx) }
+    val err = remember(tick) { Repository.lastError(ctx) }
+    val locOk = remember(tick) { s.locationMode == LocationMode.MANUAL || Repository.hasLocationPermission(ctx) }
+    val text = when {
+        !locOk -> "⚠️ Localisation non autorisée — ouvrez « Localisation »"
+        err.isNotBlank() -> "⚠️ $err"
+        last == 0L -> "Pas encore de données météo"
+        else -> "✓ ${Repository.locationName(ctx, s)} · météo à jour à ${hhmm(last)}"
+    }
+    Hint(
+        text,
+        if (text.startsWith("⚠️")) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
+    )
 }
 
 @Composable

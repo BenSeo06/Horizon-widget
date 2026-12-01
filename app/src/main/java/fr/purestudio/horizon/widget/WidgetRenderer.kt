@@ -75,7 +75,7 @@ object WidgetRenderer {
         // ---------- Tailles ----------
         val f = when (kind) {
             WidgetKind.SMALL -> floatArrayOf(0.7f, 0.8f, 0.8f, 0.68f)
-            WidgetKind.MEDIUM -> if (forecastOn) floatArrayOf(0.76f, 0.9f, 0.9f, 0.74f) else floatArrayOf(0.9f, 0.93f, 0.93f, 0.86f)
+            WidgetKind.MEDIUM -> if (forecastOn) floatArrayOf(0.8f, 0.9f, 0.9f, 0.8f) else floatArrayOf(0.9f, 0.93f, 0.93f, 0.86f)
             WidgetKind.LARGE -> floatArrayOf(1f, 1f, 1f, 1f)
         }
         val clockSize = s.clockSize * f[0] * (if (s.showSeconds) 0.78f else 1f)
@@ -84,7 +84,7 @@ object WidgetRenderer {
         sp(rv, R.id.location, s.citySize * f[2])
         sp(rv, R.id.temp, s.tempSize * f[3])
         sp(rv, R.id.minmax, (s.tempSize * f[3] * 0.36f).coerceIn(11f, 22f))
-        sp(rv, R.id.steps, s.stepsSize * (if (kind == WidgetKind.LARGE) 1f else 0.86f))
+        sp(rv, R.id.steps, s.stepsSize * (if (kind == WidgetKind.LARGE) 1f else 0.82f))
 
         // ---------- Couleurs ----------
         listOf(
@@ -162,7 +162,7 @@ object WidgetRenderer {
         vis(rv, R.id.steps, s.showSteps && (steps != null || !interactive))
         val nf = NumberFormat.getIntegerInstance(Locale.FRANCE)
         val stepsValue = steps ?: 0
-        rv.setTextViewText(R.id.steps, "${s.stepsIcon} ${nf.format(stepsValue)} pas".trim())
+        rv.setTextViewText(R.id.steps, (if (kind == WidgetKind.MEDIUM) "${s.stepsIcon} ${nf.format(stepsValue)}" else "${s.stepsIcon} ${nf.format(stepsValue)} pas").trim())
 
         // ---------- Previsions ----------
         vis(rv, R.id.forecast, forecastOn)
