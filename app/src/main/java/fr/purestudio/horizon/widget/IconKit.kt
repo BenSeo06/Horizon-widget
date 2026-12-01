@@ -78,6 +78,17 @@ object IconKit {
         map.filter { (k, v) -> v.isNotBlank() && DEFAULT_EMOJIS[k] != v }
             .entries.joinToString("|") { "${it.key}=${it.value}" }
 
+    /** Icone vectorielle rendue a la taille et a la couleur voulues. */
+    fun tintedBitmap(ctx: Context, res: Int, sizeDp: Int, color: Int): Bitmap {
+        val px = (sizeDp * ctx.resources.displayMetrics.density).toInt().coerceAtLeast(8)
+        val bmp = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888)
+        val d = androidx.core.content.ContextCompat.getDrawable(ctx, res)?.mutate() ?: return bmp
+        d.setTint(color)
+        d.setBounds(0, 0, px, px)
+        d.draw(Canvas(bmp))
+        return bmp
+    }
+
     fun emojiBitmap(ctx: Context, text: String, sizeDp: Int): Bitmap {
         val px = (sizeDp * ctx.resources.displayMetrics.density).toInt().coerceAtLeast(8)
         val bmp = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888)

@@ -565,12 +565,12 @@ fun SettingsScreen(initialKind: WidgetKind, resumeTick: MutableIntState, openDet
                         }
                         item {
                             SectionCard("Tailles du texte", "Valeurs du 4×3 ; le 4×2 et le 4×1 s'adaptent automatiquement.") {
-                                SliderRow("Heure", draft.clockSize, 30f..96f, 1f, " sp") { draft = draft.copy(clockSize = it) }
-                                SliderRow("Date", draft.dateSize, 10f..26f, 1f, " sp") { draft = draft.copy(dateSize = it) }
-                                SliderRow("Nom de la ville", draft.citySize, 10f..24f, 1f, " sp") { draft = draft.copy(citySize = it) }
-                                SliderRow("Température", draft.tempSize, 20f..72f, 1f, " sp") { draft = draft.copy(tempSize = it) }
-                                SliderRow("Prévisions", draft.forecastSize, 10f..22f, 1f, " sp") { draft = draft.copy(forecastSize = it) }
-                                SliderRow("Podomètre", draft.stepsSize, 10f..22f, 1f, " sp") { draft = draft.copy(stepsSize = it) }
+                                SliderRow("Heure", draft.clockSize, 30f..96f, 1f) { draft = draft.copy(clockSize = it) }
+                                SliderRow("Date", draft.dateSize, 10f..26f, 1f) { draft = draft.copy(dateSize = it) }
+                                SliderRow("Nom de la ville", draft.citySize, 10f..24f, 1f) { draft = draft.copy(citySize = it) }
+                                SliderRow("Température", draft.tempSize, 20f..72f, 1f) { draft = draft.copy(tempSize = it) }
+                                SliderRow("Prévisions", draft.forecastSize, 10f..22f, 1f) { draft = draft.copy(forecastSize = it) }
+                                SliderRow("Podomètre", draft.stepsSize, 10f..22f, 1f) { draft = draft.copy(stepsSize = it) }
                                 TonalButton("Tailles par défaut", Modifier) {
                                     val d = Settings()
                                     draft = draft.copy(
@@ -765,7 +765,7 @@ fun SettingsScreen(initialKind: WidgetKind, resumeTick: MutableIntState, openDet
                                     }
                                 }
                             }
-                            SliderRow("Taille", draft.stepsSize, 10f..22f, 1f, " sp") { draft = draft.copy(stepsSize = it) }
+                            SliderRow("Taille", draft.stepsSize, 10f..22f, 1f) { draft = draft.copy(stepsSize = it) }
                             TonalButton("Remettre le compteur à 0", Modifier) {
                                 Repository.resetSteps(ctx)
                                 WidgetUpdater.updateAll(ctx)

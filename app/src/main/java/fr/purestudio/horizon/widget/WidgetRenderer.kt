@@ -89,11 +89,11 @@ object WidgetRenderer {
         val mainH: Float = when (kind) {
             WidgetKind.LARGE -> heightDp - 26f - headerH -
                     (if (s.showDetails) 16f else 0f) -
-                    (if (!forecastOn) 0f else if (s.forecastMode == ForecastMode.DAILY || rainLineNeeded(s, weather)) 124f else 106f)
+                    (if (!forecastOn) 0f else if (s.forecastMode == ForecastMode.DAILY || rainLineNeeded(s, weather)) 122f else 104f)
             WidgetKind.MEDIUM -> heightDp - 22f - headerH - (if (forecastOn) 66f else 0f)
             WidgetKind.SMALL -> heightDp - 8f - (if (s.showDate || s.showCity) 16f else 0f)
         }
-        val clockColumnH = mainH - (if (kind == WidgetKind.LARGE && stepsShown) 34f else 0f)
+        val clockColumnH = mainH - (if (kind == WidgetKind.LARGE && stepsShown) (s.stepsSize * 1.25f + 22f) else 0f)
         val chars = if (s.showSeconds) 4.0f else 2.75f
         val clockByHeight = clockColumnH / 1.2f
         val clockByWidth = widthDp * 0.52f / chars
@@ -114,7 +114,11 @@ object WidgetRenderer {
         ).forEach { rv.setTextColor(it, primary) }
         val emojis = IconKit.parse(s.customEmojis)
         rv.setInt(R.id.steps_box, "setBackgroundResource", if (lightPills) R.drawable.pill_light else R.drawable.pill_dark)
-        rv.setInt(R.id.steps_icon, "setColorFilter", if (s.stepsColor != 0) s.stepsColor else primary)
+        val stepsScale = if (kind == WidgetKind.LARGE) 1f else 0.82f
+        rv.setImageViewBitmap(
+            R.id.steps_icon,
+            IconKit.tintedBitmap(ctx, R.drawable.ic_s_steps, (s.stepsSize * stepsScale * 1.25f).toInt().coerceAtLeast(8), if (s.stepsColor != 0) s.stepsColor else primary)
+        )
 
         // ---------- Heure & date ----------
         val sec = if (s.showSeconds) ":ss" else ""
@@ -357,7 +361,7 @@ object WidgetRenderer {
 
     // ---------- Utilitaires ----------
 
-    private fun sp(rv: RemoteViews, id: Int, size: Float) = rv.setTextViewTextSize(id, TypedValue.COMPLEX_UNIT_SP, size)
+    private fun sp(rv: RemoteViews, id: Int, size: Float) = rv.setTextViewTextSize(id, TypedValue.COMPLEX_UNIT_DIP, size)
     private fun cs(rv: RemoteViews, id: Int, method: String, value: String) = rv.setCharSequence(id, method, value)
     private fun vis(rv: RemoteViews, id: Int, show: Boolean) = rv.setViewVisibility(id, if (show) View.VISIBLE else View.GONE)
     private fun withAlpha(c: Int, a: Int) = Color.argb(a, Color.red(c), Color.green(c), Color.blue(c))
