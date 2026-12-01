@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Horizon</string>
+    <string name="widget_4x1">Horizon · Bandeau 4×1</string>
+    <string name="widget_4x2">Horizon · Moyen 4×2</string>
+    <string name="widget_4x3">Horizon · Complet 4×3</string>
+    <string name="desc_4x1">Heure, date et température sur une ligne</string>
+    <string name="desc_4x2">Heure, météo, pas et détails</string>
+    <string name="desc_4x3">Heure, météo, pas et prévisions</string>
+</resources>

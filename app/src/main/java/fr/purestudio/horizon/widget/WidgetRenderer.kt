@@ -1,0 +1,273 @@
+package fr.purestudio.horizon.widget
+
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.graphics.Color
+import android.provider.AlarmClock
+import android.text.SpannableString
+import android.text.Spanned
+import android.text.style.ForegroundColorSpan
+import android.text.style.RelativeSizeSpan
+import android.util.TypedValue
+import android.view.View
+import android.widget.RemoteViews
+import fr.purestudio.horizon.R
+import fr.purestudio.horizon.data.ClockTap
+import fr.purestudio.horizon.data.ForecastMode
+import fr.purestudio.horizon.data.HourFormat
+import fr.purestudio.horizon.data.PreviewCondition
+import fr.purestudio.horizon.data.Repository
+import fr.purestudio.horizon.data.Settings
+import fr.purestudio.horizon.data.Units
+import fr.purestudio.horizon.data.Weather
+import fr.purestudio.horizon.data.WeatherCodes
+import fr.purestudio.horizon.data.WeatherTap
+import fr.purestudio.horizon.ui.MainActivity
+import java.text.NumberFormat
+import java.time.format.DateTimeFormatter
+import java.time.format.TextStyle
+import java.util.Locale
+
+enum class WidgetKind(val layout: Int, val defW: Int, val defH: Int, val label: String) {
+    SMALL(R.layout.widget_4x1, 330, 80, "4×1"),
+    MEDIUM(R.layout.widget_4x2, 330, 170, "4×2"),
+    LARGE(R.layout.widget_4x3, 330, 260, "4×3")
+}
+
+object WidgetRenderer {
+
+    private val CELLS = listOf(
+        intArrayOf(R.id.f0, R.id.f0_label, R.id.f0_icon, R.id.f0_temp),
+        intArrayOf(R.id.f1, R.id.f1_label, R.id.f1_icon, R.id.f1_temp),
+        intArrayOf(R.id.f2, R.id.f2_label, R.id.f2_icon, R.id.f2_temp),
+        intArrayOf(R.id.f3, R.id.f3_label, R.id.f3_icon, R.id.f3_temp),
+        intArrayOf(R.id.f4, R.id.f4_label, R.id.f4_icon, R.id.f4_temp),
+        intArrayOf(R.id.f5, R.id.f5_label, R.id.f5_icon, R.id.f5_temp),
+        intArrayOf(R.id.f6, R.id.f6_label, R.id.f6_icon, R.id.f6_temp)
+    )
+
+    private val DARK_TEXT = Color.parseColor("#1B1F27")
+
+    fun build(
+        ctx: Context,
+        kind: WidgetKind,
+        s: Settings,
+        weather: Weather?,
+        widthDp: Int,
+        heightDp: Int,
+        widgetId: Int = 0,
+        preview: PreviewCondition = PreviewCondition.CURRENT,
+        interactive: Boolean = true
+    ): RemoteViews {
+        val rv = RemoteViews(ctx.packageName, kind.layout)
+        val scene = BackgroundRenderer.resolve(ctx, s, weather, preview)
+        rv.setImageViewBitmap(R.id.bg, BackgroundRenderer.render(ctx, scene, s, widthDp, heightDp))
+
+        val primary = if (s.autoTextColor) (if (scene.lightText) Color.WHITE else DARK_TEXT) else s.textColor
+        val lightPills = !scene.lightText && s.autoTextColor || (!s.autoTextColor && isDark(s.textColor))
+
+        // ---------- Tailles ----------
+        val f = when (kind) {
+            WidgetKind.SMALL -> floatArrayOf(0.7f, 0.8f, 0.8f, 0.68f)
+            WidgetKind.MEDIUM -> floatArrayOf(0.9f, 0.93f, 0.93f, 0.86f)
+            WidgetKind.LARGE -> floatArrayOf(1f, 1f, 1f, 1f)
+        }
+        val clockSize = s.clockSize * f[0] * (if (s.showSeconds) 0.78f else 1f)
+        sp(rv, R.id.clock, clockSize)
+        sp(rv, R.id.date, s.dateSize * f[1])
+        sp(rv, R.id.location, s.citySize * f[2])
+        sp(rv, R.id.temp, s.tempSize * f[3])
+        sp(rv, R.id.minmax, (s.tempSize * f[3] * 0.36f).coerceIn(11f, 22f))
+        sp(rv, R.id.steps, s.stepsSize * (if (kind == WidgetKind.LARGE) 1f else 0.93f))
+
+        // ---------- Couleurs ----------
+        listOf(
+            R.id.clock, R.id.date, R.id.location, R.id.temp, R.id.minmax, R.id.condition,
+            R.id.details, R.id.steps, R.id.settings_btn
+        ).forEach { rv.setTextColor(it, primary) }
+        rv.setInt(R.id.ic_cal, "setColorFilter", primary)
+        rv.setInt(R.id.ic_pin, "setColorFilter", primary)
+        rv.setInt(R.id.steps, "setBackgroundResource", if (lightPills) R.drawable.pill_light else R.drawable.pill_dark)
+
+        // ---------- Heure & date ----------
+        val sec = if (s.showSeconds) ":ss" else ""
+        val f12 = "h:mm$sec"
+        val f24 = "HH:mm$sec"
+        when (s.hourFormat) {
+            HourFormat.AUTO -> { cs(rv, R.id.clock, "setFormat12Hour", f12); cs(rv, R.id.clock, "setFormat24Hour", f24) }
+            HourFormat.H24 -> { cs(rv, R.id.clock, "setFormat12Hour", f24); cs(rv, R.id.clock, "setFormat24Hour", f24) }
+            HourFormat.H12 -> { cs(rv, R.id.clock, "setFormat12Hour", f12); cs(rv, R.id.clock, "setFormat24Hour", f12) }
+        }
+        cs(rv, R.id.date, "setFormat12Hour", s.dateFormat.pattern)
+        cs(rv, R.id.date, "setFormat24Hour", s.dateFormat.pattern)
+
+        vis(rv, R.id.date, s.showDate)
+        vis(rv, R.id.ic_cal, s.showDate && kind != WidgetKind.SMALL)
+        vis(rv, R.id.location, s.showCity)
+        vis(rv, R.id.ic_pin, s.showCity)
+        rv.setTextViewText(R.id.location, Repository.locationName(ctx, s))
+        vis(rv, R.id.settings_btn, s.showSettingsShortcut)
+
+        // ---------- Meteo ----------
+        val forced = preview != PreviewCondition.CURRENT
+        val isDay = when {
+            forced -> preview != PreviewCondition.CLEAR_NIGHT
+            weather != null -> weather.isDayNow()
+            else -> java.time.LocalTime.now().hour in 8..18
+        }
+        val code = when {
+            forced -> WeatherCodes.codeFor(preview)
+            weather != null -> weather.currentCode()
+            else -> -1
+        }
+        if (code >= 0) rv.setImageViewResource(R.id.w_icon, WeatherCodes.icon(code, isDay))
+        else rv.setImageViewResource(R.id.w_icon, if (isDay) R.drawable.ic_w_partly_day else R.drawable.ic_w_partly_night)
+
+        if (weather != null) {
+            rv.setTextViewText(R.id.temp, Units.temp(weather.temp, s.tempUnit))
+            val t = weather.today()
+            rv.setTextViewText(
+                R.id.minmax,
+                if (t != null) "${Units.temp(t.min, s.tempUnit)} / ${Units.temp(t.max, s.tempUnit)}" else ""
+            )
+            rv.setTextViewText(R.id.condition, WeatherCodes.label(if (code >= 0) code else weather.code, isDay))
+            val parts = mutableListOf<String>()
+            if (!weather.apparent.isNaN()) parts += "Ressenti ${Units.temp(weather.apparent, s.tempUnit)}"
+            if (!weather.wind.isNaN()) parts += "Vent ${Units.wind(weather.wind, s.windUnit)}"
+            if (!weather.humidity.isNaN()) parts += "Hum. ${weather.humidity.toInt()} %"
+            rv.setTextViewText(R.id.details, parts.joinToString(" · "))
+        } else {
+            rv.setTextViewText(R.id.temp, if (forced) "12°" else "--°")
+            rv.setTextViewText(R.id.minmax, if (forced) "8° / 15°" else "")
+            rv.setTextViewText(R.id.condition, if (forced) WeatherCodes.label(code, isDay) else "Appuyez pour actualiser")
+            rv.setTextViewText(R.id.details, if (forced) "Ressenti 10° · Vent 12 km/h · Hum. 70 %" else "")
+        }
+        vis(rv, R.id.minmax, s.showMinMax)
+        vis(rv, R.id.condition, s.showCondition)
+        vis(rv, R.id.details, s.showDetails)
+
+        // ---------- Podometre ----------
+        val steps = Repository.stepsToday(ctx)
+        vis(rv, R.id.steps, s.showSteps && (steps != null || !interactive))
+        val nf = NumberFormat.getIntegerInstance(Locale.FRANCE)
+        val stepsValue = steps ?: 0
+        val stepsText = if (s.showStepsGoal) "${s.stepsIcon} ${nf.format(stepsValue)} / ${nf.format(s.stepsGoal)}"
+        else "${s.stepsIcon} ${nf.format(stepsValue)} pas"
+        rv.setTextViewText(R.id.steps, stepsText)
+
+        // ---------- Previsions ----------
+        val showForecast = kind == WidgetKind.LARGE && s.forecastMode != ForecastMode.HIDDEN
+        vis(rv, R.id.forecast, showForecast)
+        if (showForecast) fillForecast(rv, s, weather, primary, lightPills, preview)
+
+        // ---------- Actions ----------
+        if (interactive) bindActions(ctx, rv, s, widgetId)
+        return rv
+    }
+
+    private fun fillForecast(
+        rv: RemoteViews, s: Settings, weather: Weather?, color: Int, light: Boolean, preview: PreviewCondition
+    ) {
+        val count = s.forecastCount.coerceIn(2, 7)
+        val labelSize = (s.forecastSize - 2f).coerceAtLeast(9f)
+        val tempSize = s.forecastSize + 1f
+        val items: List<Triple<String, Int, CharSequence>> = when {
+            weather == null -> List(count) { i ->
+                val h = (java.time.LocalTime.now().hour + i + 1) % 24
+                val night = h !in 8..18
+                val c = if (preview != PreviewCondition.CURRENT) WeatherCodes.codeFor(preview) else 0
+                Triple(String.format(Locale.FRANCE, "%02dh", h), WeatherCodes.icon(c, !night), "--°" as CharSequence)
+            }
+            s.forecastMode == ForecastMode.DAILY -> weather.nextDays(count).map { d ->
+                val name = d.date.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.FRANCE)
+                    .replaceFirstChar { it.titlecase(Locale.FRANCE) }
+                val max = Units.temp(d.max, s.tempUnit)
+                val min = Units.temp(d.min, s.tempUnit)
+                val span = SpannableString("$max $min")
+                span.setSpan(RelativeSizeSpan(0.72f), max.length + 1, span.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                span.setSpan(ForegroundColorSpan(withAlpha(color, 170)), max.length + 1, span.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                Triple(name, WeatherCodes.icon(d.code, true), span as CharSequence)
+            }
+            else -> weather.nextHours(count).map { h ->
+                Triple(h.time.format(DateTimeFormatter.ofPattern("HH'h'")), WeatherCodes.icon(h.code, h.isDay), Units.temp(h.temp, s.tempUnit) as CharSequence)
+            }
+        }
+        CELLS.forEachIndexed { i, ids ->
+            val item = items.getOrNull(i)
+            if (item == null || i >= count) {
+                rv.setViewVisibility(ids[0], View.GONE)
+                return@forEachIndexed
+            }
+            rv.setViewVisibility(ids[0], View.VISIBLE)
+            val bg = if (i == 0 && s.highlightFirst) {
+                if (light) R.drawable.cell_hl_light else R.drawable.cell_hl_dark
+            } else {
+                if (light) R.drawable.cell_light else R.drawable.cell_dark
+            }
+            rv.setInt(ids[0], "setBackgroundResource", bg)
+            rv.setTextViewText(ids[1], item.first)
+            rv.setImageViewResource(ids[2], item.second)
+            rv.setTextViewText(ids[3], item.third)
+            rv.setTextColor(ids[1], color)
+            rv.setTextColor(ids[3], color)
+            sp(rv, ids[1], labelSize)
+            sp(rv, ids[3], tempSize)
+        }
+    }
+
+    // ---------- Actions au clic ----------
+
+    private const val FLAGS = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+
+    private fun activityPi(ctx: Context, intent: Intent, code: Int): PendingIntent =
+        PendingIntent.getActivity(ctx, code, intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), FLAGS)
+
+    private fun broadcastPi(ctx: Context, action: String, code: Int): PendingIntent =
+        PendingIntent.getBroadcast(ctx, code, Intent(ctx, ActionReceiver::class.java).setAction(action), FLAGS)
+
+    private fun bindActions(ctx: Context, rv: RemoteViews, s: Settings, widgetId: Int) {
+        val base = widgetId * 10
+        val settingsPi = activityPi(ctx, Intent(ctx, MainActivity::class.java), base + 1)
+
+        val clockPi: PendingIntent? = when (s.clockTap) {
+            ClockTap.AUTO -> activityPi(ctx, Intent(AlarmClock.ACTION_SHOW_ALARMS), base + 2)
+            ClockTap.APP -> {
+                val launch = if (s.clockApp.isNotBlank()) ctx.packageManager.getLaunchIntentForPackage(s.clockApp) else null
+                activityPi(ctx, launch ?: Intent(AlarmClock.ACTION_SHOW_ALARMS), base + 2)
+            }
+            ClockTap.SETTINGS -> settingsPi
+            ClockTap.NONE -> null
+        }
+        if (clockPi != null) {
+            rv.setOnClickPendingIntent(R.id.clock, clockPi)
+            rv.setOnClickPendingIntent(R.id.date, clockPi)
+        }
+
+        val weatherPi = when (s.weatherTap) {
+            WeatherTap.APP_REFRESH -> activityPi(ctx, Intent(ctx, TapActivity::class.java), base + 3)
+            WeatherTap.REFRESH -> broadcastPi(ctx, ActionReceiver.ACTION_REFRESH, base + 4)
+            WeatherTap.TOGGLE -> broadcastPi(ctx, ActionReceiver.ACTION_TOGGLE, base + 5)
+            WeatherTap.SETTINGS -> settingsPi
+        }
+        rv.setOnClickPendingIntent(R.id.weather_area, weatherPi)
+        rv.setOnClickPendingIntent(R.id.forecast, weatherPi)
+
+        val refreshPi = broadcastPi(ctx, ActionReceiver.ACTION_REFRESH, base + 6)
+        rv.setOnClickPendingIntent(R.id.steps, refreshPi)
+        rv.setOnClickPendingIntent(R.id.location, refreshPi)
+        rv.setOnClickPendingIntent(R.id.settings_btn, settingsPi)
+    }
+
+    // ---------- Utilitaires ----------
+
+    private fun sp(rv: RemoteViews, id: Int, size: Float) = rv.setTextViewTextSize(id, TypedValue.COMPLEX_UNIT_SP, size)
+    private fun cs(rv: RemoteViews, id: Int, method: String, value: String) = rv.setCharSequence(id, method, value)
+    private fun vis(rv: RemoteViews, id: Int, show: Boolean) = rv.setViewVisibility(id, if (show) View.VISIBLE else View.GONE)
+    private fun withAlpha(c: Int, a: Int) = Color.argb(a, Color.red(c), Color.green(c), Color.blue(c))
+
+    fun isDark(c: Int): Boolean {
+        val l = 0.299 * Color.red(c) + 0.587 * Color.green(c) + 0.114 * Color.blue(c)
+        return l < 140
+    }
+}

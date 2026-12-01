@@ -1,0 +1,241 @@
+package fr.purestudio.horizon.data
+
+import fr.purestudio.horizon.R
+import org.json.JSONArray
+import org.json.JSONObject
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.ZoneId
+import kotlin.math.roundToInt
+
+enum class Sky { CLEAR, PARTLY, CLOUDY, FOG, DRIZZLE, RAIN, SNOW, STORM }
+
+data class HourPoint(val time: LocalDateTime, val temp: Double, val code: Int, val isDay: Boolean)
+data class DayPoint(
+    val date: LocalDate,
+    val code: Int,
+    val max: Double,
+    val min: Double,
+    val sunrise: LocalDateTime?,
+    val sunset: LocalDateTime?
+)
+
+data class Weather(
+    val zone: ZoneId,
+    val temp: Double,
+    val apparent: Double,
+    val humidity: Double,
+    val wind: Double,
+    val code: Int,
+    val hours: List<HourPoint>,
+    val days: List<DayPoint>
+) {
+    fun now(): LocalDateTime = LocalDateTime.now(zone)
+
+    fun today(): DayPoint? {
+        val d = now().toLocalDate()
+        return days.firstOrNull { it.date == d } ?: days.firstOrNull()
+    }
+
+    /** Jour/nuit calcule a partir du lever/coucher du soleil, toujours juste meme si les donnees ont vieilli. */
+    fun isDayNow(): Boolean {
+        val t = today() ?: return true
+        val n = now()
+        val rise = t.sunrise ?: return n.hour in 7..19
+        val set = t.sunset ?: return n.hour in 7..19
+        return n.isAfter(rise) && n.isBefore(set)
+    }
+
+    fun isTwilightNow(): Boolean {
+        val t = today() ?: return false
+        val n = now()
+        fun near(x: LocalDateTime?) = x != null && kotlin.math.abs(java.time.Duration.between(x, n).toMinutes()) <= 40
+        return near(t.sunrise) || near(t.sunset)
+    }
+
+    /** Code courant : on prend la prevision de l'heure en cours si disponible (plus fiable apres quelques heures). */
+    fun currentCode(): Int {
+        val n = now()
+        val h = hours.lastOrNull { !it.time.isAfter(n) } ?: return code
+        return if (java.time.Duration.between(h.time, n).toMinutes() < 60) h.code else code
+    }
+
+    fun nextHours(count: Int): List<HourPoint> {
+        val n = now()
+        return hours.filter { it.time.isAfter(n) }.take(count)
+    }
+
+    fun nextDays(count: Int): List<DayPoint> {
+        val d = now().toLocalDate()
+        return days.filter { it.date.isAfter(d) }.take(count)
+    }
+
+    companion object {
+        private fun JSONArray?.dbl(i: Int): Double {
+            if (this == null || i >= length() || isNull(i)) return Double.NaN
+            return optDouble(i, Double.NaN)
+        }
+
+        private fun JSONArray?.int(i: Int, def: Int): Int {
+            if (this == null || i >= length() || isNull(i)) return def
+            return optInt(i, def)
+        }
+
+        private fun JSONArray?.str(i: Int): String? {
+            if (this == null || i >= length() || isNull(i)) return null
+            return optString(i, null)
+        }
+
+        private fun JSONObject.dbl(key: String): Double =
+            if (has(key) && !isNull(key)) optDouble(key, Double.NaN) else Double.NaN
+
+        fun parse(json: String): Weather {
+            val o = JSONObject(json)
+            val zone = try {
+                ZoneId.of(o.optString("timezone", "UTC"))
+            } catch (e: Exception) {
+                ZoneId.systemDefault()
+            }
+
+            val h = o.optJSONObject("hourly")
+            val hTime = h?.optJSONArray("time")
+            val hTemp = h?.optJSONArray("temperature_2m")
+            val hCode = h?.optJSONArray("weather_code")
+            val hDay = h?.optJSONArray("is_day")
+            val hours = mutableListOf<HourPoint>()
+            var lastCode = 0
+            if (hTime != null) {
+                for (i in 0 until hTime.length()) {
+                    val t = hTemp.dbl(i)
+                    if (t.isNaN()) continue
+                    val c = hCode.int(i, lastCode).also { lastCode = it }
+                    val time = LocalDateTime.parse(hTime.getString(i))
+                    val day = hDay.int(i, if (time.hour in 7..18) 1 else 0) == 1
+                    hours += HourPoint(time, t, c, day)
+                }
+            }
+
+            val d = o.optJSONObject("daily")
+            val dTime = d?.optJSONArray("time")
+            val dCode = d?.optJSONArray("weather_code")
+            val dMax = d?.optJSONArray("temperature_2m_max")
+            val dMin = d?.optJSONArray("temperature_2m_min")
+            val dRise = d?.optJSONArray("sunrise")
+            val dSet = d?.optJSONArray("sunset")
+            val days = mutableListOf<DayPoint>()
+            if (dTime != null) {
+                for (i in 0 until dTime.length()) {
+                    val max = dMax.dbl(i)
+                    val min = dMin.dbl(i)
+                    if (max.isNaN() || min.isNaN()) continue
+                    days += DayPoint(
+                        date = LocalDate.parse(dTime.getString(i)),
+                        code = dCode.int(i, 0),
+                        max = max,
+                        min = min,
+                        sunrise = dRise.str(i)?.let { runCatching { LocalDateTime.parse(it) }.getOrNull() },
+                        sunset = dSet.str(i)?.let { runCatching { LocalDateTime.parse(it) }.getOrNull() }
+                    )
+                }
+            }
+
+            val c = o.optJSONObject("current") ?: JSONObject()
+            val nowHour = LocalDateTime.now(zone)
+            val fallbackHour = hours.lastOrNull { !it.time.isAfter(nowHour) } ?: hours.firstOrNull()
+            var temp = c.dbl("temperature_2m")
+            if (temp.isNaN()) temp = fallbackHour?.temp ?: Double.NaN
+            var apparent = c.dbl("apparent_temperature")
+            if (apparent.isNaN()) apparent = temp
+            val code = if (c.has("weather_code") && !c.isNull("weather_code")) c.optInt("weather_code")
+            else fallbackHour?.code ?: 0
+
+            return Weather(
+                zone = zone,
+                temp = temp,
+                apparent = apparent,
+                humidity = c.dbl("relative_humidity_2m"),
+                wind = c.dbl("wind_speed_10m"),
+                code = code,
+                hours = hours,
+                days = days
+            )
+        }
+    }
+}
+
+object WeatherCodes {
+    fun sky(code: Int): Sky = when (code) {
+        0, 1 -> Sky.CLEAR
+        2 -> Sky.PARTLY
+        3 -> Sky.CLOUDY
+        45, 48 -> Sky.FOG
+        51, 53, 55, 56, 57 -> Sky.DRIZZLE
+        61, 63, 65, 66, 67, 80, 81, 82 -> Sky.RAIN
+        71, 73, 75, 77, 85, 86 -> Sky.SNOW
+        95, 96, 99 -> Sky.STORM
+        else -> Sky.CLOUDY
+    }
+
+    fun icon(code: Int, isDay: Boolean): Int = when (sky(code)) {
+        Sky.CLEAR -> if (isDay) R.drawable.ic_w_sun else R.drawable.ic_w_moon
+        Sky.PARTLY -> if (isDay) R.drawable.ic_w_partly_day else R.drawable.ic_w_partly_night
+        Sky.CLOUDY -> R.drawable.ic_w_cloud
+        Sky.FOG -> R.drawable.ic_w_fog
+        Sky.DRIZZLE -> R.drawable.ic_w_drizzle
+        Sky.RAIN -> R.drawable.ic_w_rain
+        Sky.SNOW -> R.drawable.ic_w_snow
+        Sky.STORM -> R.drawable.ic_w_storm
+    }
+
+    fun label(code: Int, isDay: Boolean): String = when (code) {
+        0 -> if (isDay) "Ensoleillé" else "Nuit claire"
+        1 -> if (isDay) "Plutôt ensoleillé" else "Plutôt dégagé"
+        2 -> "Partiellement nuageux"
+        3 -> "Couvert"
+        45, 48 -> "Brouillard"
+        51, 53, 55 -> "Bruine"
+        56, 57 -> "Bruine verglaçante"
+        61 -> "Pluie faible"
+        63 -> "Pluie"
+        65 -> "Forte pluie"
+        66, 67 -> "Pluie verglaçante"
+        71 -> "Neige faible"
+        73 -> "Neige"
+        75 -> "Forte neige"
+        77 -> "Grains de neige"
+        80, 81 -> "Averses"
+        82 -> "Fortes averses"
+        85, 86 -> "Averses de neige"
+        95 -> "Orage"
+        96, 99 -> "Orage et grêle"
+        else -> "—"
+    }
+
+    /** Code representatif pour l'apercu d'une condition forcee. */
+    fun codeFor(p: PreviewCondition): Int = when (p) {
+        PreviewCondition.CLEAR_DAY, PreviewCondition.CLEAR_NIGHT, PreviewCondition.TWILIGHT -> 0
+        PreviewCondition.CLOUDY -> 3
+        PreviewCondition.RAIN -> 63
+        PreviewCondition.SNOW -> 73
+        PreviewCondition.STORM -> 95
+        PreviewCondition.FOG -> 45
+        PreviewCondition.CURRENT -> 0
+    }
+}
+
+object Units {
+    fun temp(c: Double, unit: TempUnit): String {
+        if (c.isNaN()) return "--°"
+        val v = if (unit == TempUnit.F) c * 9.0 / 5.0 + 32.0 else c
+        return "${v.roundToInt()}°"
+    }
+
+    fun wind(kmh: Double, unit: WindUnit): String {
+        if (kmh.isNaN()) return "--"
+        return when (unit) {
+            WindUnit.KMH -> "${kmh.roundToInt()} km/h"
+            WindUnit.MS -> "${(kmh / 3.6).roundToInt()} m/s"
+            WindUnit.MPH -> "${(kmh / 1.609).roundToInt()} mph"
+        }
+    }
+}
