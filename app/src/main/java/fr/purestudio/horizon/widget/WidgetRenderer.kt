@@ -174,52 +174,92 @@ object WidgetRenderer {
         return rv
     }
 
+    private data class Slot(
+        val label: String,
+        val code: Int,
+        val isDay: Boolean,
+        val temp: CharSequence,
+        val active: Boolean,
+        val past: Boolean = false
+    )
+
     private fun fillForecast(
         ctx: Context,
-        rv: RemoteViews, s: Settings, weather: Weather?, color: Int, light: Boolean, preview: PreviewCondition, scale: Float,
+        rv: RemoteViews,
+        s: Settings,
+        weather: Weather?,
+        color: Int,
+        light: Boolean,
+        preview: PreviewCondition,
+        scale: Float,
         emojis: Map<String, String>
     ) {
-        val count = s.forecastCount.coerceIn(2, 7)
+        val large = scale >= 1f
         val labelSize = ((s.forecastSize - 2f) * scale).coerceAtLeast(9f)
         val tempSize = (s.forecastSize + 1f) * scale
-        val iconDp = if (scale < 1f) 20 else 26
-        val items: List<Triple<String, Pair<Int, Boolean>, CharSequence>> = when {
-            weather == null -> List(count) { i ->
-                val h = (java.time.LocalTime.now().hour + i + 1) % 24
-                val night = h !in 8..18
-                val c = if (preview != PreviewCondition.CURRENT) WeatherCodes.codeFor(preview) else 0
-                Triple(String.format(Locale.FRANCE, "%02dh", h), Pair(c, !night), "--°" as CharSequence)
+        val iconDp = if (large) 28 else 22
+        val forcedCode = if (preview != PreviewCondition.CURRENT) WeatherCodes.codeFor(preview) else -1
+        val today = weather?.now()?.toLocalDate() ?: java.time.LocalDate.now()
+
+        val slots: List<Slot> = if (s.forecastMode == ForecastMode.DAILY) {
+            // Semaine fixe : lundi -> dimanche, aujourd'hui mis en avant
+            val week = weather?.weekDays() ?: run {
+                val monday = today.with(java.time.DayOfWeek.MONDAY)
+                (0L until 7L).map { monday.plusDays(it) to null }
             }
-            s.forecastMode == ForecastMode.DAILY -> weather.nextDays(count).map { d ->
-                val name = d.date.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.FRANCE)
+            week.map { (date, d) ->
+                val name = date.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.FRANCE)
                     .replaceFirstChar { it.titlecase(Locale.FRANCE) }
-                val max = Units.temp(d.max, s.tempUnit)
-                val min = Units.temp(d.min, s.tempUnit)
-                val span = SpannableString("$max $min")
-                span.setSpan(RelativeSizeSpan(0.72f), max.length + 1, span.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-                span.setSpan(ForegroundColorSpan(withAlpha(color, 170)), max.length + 1, span.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-                Triple(name, Pair(d.code, true), span as CharSequence)
+                val temp: CharSequence = if (d == null) "--°" else {
+                    val max = Units.temp(d.max, s.tempUnit)
+                    val min = Units.temp(d.min, s.tempUnit)
+                    val sep = if (large) "\n" else " "
+                    SpannableString("$max$sep$min").apply {
+                        setSpan(RelativeSizeSpan(0.78f), max.length + 1, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                        setSpan(ForegroundColorSpan(withAlpha(color, 160)), max.length + 1, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    }
+                }
+                Slot(
+                    label = name,
+                    code = if (forcedCode >= 0) forcedCode else d?.code ?: 3,
+                    isDay = true,
+                    temp = temp,
+                    active = date == today,
+                    past = date.isBefore(today)
+                )
             }
-            else -> weather.nextHours(count).map { h ->
-                Triple(h.time.format(DateTimeFormatter.ofPattern("HH'h'")), Pair(h.code, h.isDay), Units.temp(h.temp, s.tempUnit) as CharSequence)
+        } else {
+            val count = s.forecastCount.coerceIn(2, 7)
+            if (weather == null) List(count) { i ->
+                val h = (java.time.LocalTime.now().hour + i + 1) % 24
+                Slot(String.format(Locale.FRANCE, "%02dh", h), if (forcedCode >= 0) forcedCode else 0, h in 8..18, "--°", i == 0)
+            } else weather.nextHours(count).mapIndexed { i, h ->
+                Slot(
+                    h.time.format(DateTimeFormatter.ofPattern("HH'h'")),
+                    if (forcedCode >= 0) forcedCode else h.code,
+                    h.isDay,
+                    Units.temp(h.temp, s.tempUnit),
+                    i == 0
+                )
             }
         }
+
+        rv.setInt(R.id.forecast, "setBackgroundResource", if (light) R.drawable.bar_light else R.drawable.bar_dark)
         CELLS.forEachIndexed { i, ids ->
-            val item = items.getOrNull(i)
-            if (item == null || i >= count) {
+            val slot = slots.getOrNull(i)
+            if (slot == null) {
                 rv.setViewVisibility(ids[0], View.GONE)
                 return@forEachIndexed
             }
             rv.setViewVisibility(ids[0], View.VISIBLE)
-            val bg = if (i == 0 && s.highlightFirst) {
+            val bg = if (slot.active && s.highlightFirst) {
                 if (light) R.drawable.cell_hl_light else R.drawable.cell_hl_dark
-            } else {
-                if (light) R.drawable.cell_light else R.drawable.cell_dark
-            }
+            } else 0
             rv.setInt(ids[0], "setBackgroundResource", bg)
-            rv.setTextViewText(ids[1], item.first)
-            IconKit.applyWeather(ctx, rv, ids[2], item.second.first, item.second.second, s, color, iconDp, emojis)
-            rv.setTextViewText(ids[3], item.third)
+            rv.setFloat(ids[0], "setAlpha", if (slot.past) 0.45f else 1f)
+            rv.setTextViewText(ids[1], slot.label)
+            IconKit.applyWeather(ctx, rv, ids[2], slot.code, slot.isDay, s, color, iconDp, emojis)
+            rv.setTextViewText(ids[3], slot.temp)
             rv.setTextColor(ids[1], color)
             rv.setTextColor(ids[3], color)
             sp(rv, ids[1], labelSize)

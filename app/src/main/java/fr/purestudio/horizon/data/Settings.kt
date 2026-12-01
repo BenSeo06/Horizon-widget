@@ -58,7 +58,7 @@ enum class WeatherTap(val label: String) {
 
 enum class ForecastMode(val label: String) {
     HOURLY("Heure par heure"),
-    DAILY("Jour par jour (J+1…)"),
+    DAILY("Semaine (lundi → dimanche)"),
     HIDDEN("Masqué (pas de prévisions)")
 }
 

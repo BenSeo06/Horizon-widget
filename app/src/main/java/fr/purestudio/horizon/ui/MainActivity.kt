@@ -476,12 +476,16 @@ fun SettingsScreen(initialKind: WidgetKind, resumeTick: MutableIntState, onAppli
             item {
                 SectionCard("Zone des prévisions", "Widgets 4×2 et 4×3 · jusqu'à 7 heures ou 7 jours.") {
                     RadioGroup(ForecastMode.entries, draft.forecastMode, { it.label }) { draft = draft.copy(forecastMode = it) }
+                    if (draft.forecastMode == ForecastMode.HOURLY) {
+                        SliderRow("Nombre de créneaux d'1 h", draft.forecastCount.toFloat(), 2f..7f, 1f) {
+                            draft = draft.copy(forecastCount = it.toInt())
+                        }
+                    }
+                    if (draft.forecastMode == ForecastMode.DAILY) {
+                        Hint("Semaine en cours, du lundi au dimanche. Les jours passés sont estompés.")
+                    }
                     if (draft.forecastMode != ForecastMode.HIDDEN) {
-                        SliderRow(
-                            if (draft.forecastMode == ForecastMode.HOURLY) "Nombre de créneaux d'1 h" else "Nombre de jours",
-                            draft.forecastCount.toFloat(), 2f..7f, 1f
-                        ) { draft = draft.copy(forecastCount = it.toInt()) }
-                        SwitchRow("Mettre en avant le premier créneau", draft.highlightFirst) { draft = draft.copy(highlightFirst = it) }
+                        SwitchRow("Mettre en avant l'heure en cours / aujourd'hui", draft.highlightFirst) { draft = draft.copy(highlightFirst = it) }
                     }
                 }
             }

@@ -65,6 +65,15 @@ data class Weather(
         return hours.filter { it.time.isAfter(n) }.take(count)
     }
 
+    /** Semaine en cours, du lundi au dimanche (null si un jour manque dans les donnees). */
+    fun weekDays(): List<Pair<LocalDate, DayPoint?>> {
+        val monday = now().toLocalDate().with(java.time.DayOfWeek.MONDAY)
+        return (0L until 7L).map { i ->
+            val d = monday.plusDays(i)
+            d to days.firstOrNull { it.date == d }
+        }
+    }
+
     fun nextDays(count: Int): List<DayPoint> {
         val d = now().toLocalDate()
         return days.filter { it.date.isAfter(d) }.take(count)

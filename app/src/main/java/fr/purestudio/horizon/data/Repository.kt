@@ -61,7 +61,7 @@ object Repository {
         sb.append("&current=temperature_2m,apparent_temperature,relative_humidity_2m,is_day,weather_code,wind_speed_10m")
         sb.append("&hourly=temperature_2m,weather_code,is_day")
         sb.append("&daily=weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset")
-        sb.append("&timezone=auto&forecast_days=8")
+        sb.append("&timezone=auto&past_days=7&forecast_days=8")
         source.model?.let { sb.append("&models=").append(it) }
         return sb.toString()
     }
