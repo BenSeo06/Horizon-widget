@@ -59,12 +59,7 @@ enum class WeatherTap(val label: String) {
 enum class ForecastMode(val label: String) {
     HOURLY("Heure par heure"),
     DAILY("Jour par jour (J+1…)"),
-    HIDDEN("Masqué")
-}
-
-enum class MediumBottom(val label: String) {
-    FORECAST("Prévisions (heure par heure ou 7 jours)"),
-    STEPS("Podomètre")
+    HIDDEN("Masqué (pas de prévisions)")
 }
 
 enum class WeatherSource(val label: String, val model: String?) {
@@ -111,7 +106,6 @@ data class Settings(
     val forecastMode: ForecastMode = ForecastMode.HOURLY,
     val forecastCount: Int = 7,
     val highlightFirst: Boolean = true,
-    val mediumBottom: MediumBottom = MediumBottom.FORECAST,
     // Couleur du texte
     val autoTextColor: Boolean = true,
     val textColor: Int = 0xFFFFFFFF.toInt(),
@@ -180,7 +174,6 @@ object SettingsStore {
             forecastMode = p.enumOf("forecastMode", d.forecastMode),
             forecastCount = p.getInt("forecastCount", d.forecastCount),
             highlightFirst = p.getBoolean("highlightFirst", d.highlightFirst),
-            mediumBottom = p.enumOf("mediumBottom", d.mediumBottom),
             autoTextColor = p.getBoolean("autoTextColor", d.autoTextColor),
             textColor = p.getInt("textColor", d.textColor),
             dateSize = p.getFloat("dateSize", d.dateSize),
@@ -228,7 +221,6 @@ object SettingsStore {
             .putString("forecastMode", s.forecastMode.name)
             .putInt("forecastCount", s.forecastCount)
             .putBoolean("highlightFirst", s.highlightFirst)
-            .putString("mediumBottom", s.mediumBottom.name)
             .putBoolean("autoTextColor", s.autoTextColor)
             .putInt("textColor", s.textColor)
             .putFloat("dateSize", s.dateSize)

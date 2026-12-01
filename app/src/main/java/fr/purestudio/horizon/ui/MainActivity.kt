@@ -92,7 +92,6 @@ import fr.purestudio.horizon.data.IconStyle
 import fr.purestudio.horizon.data.Updater
 import fr.purestudio.horizon.widget.IconKit
 import fr.purestudio.horizon.data.LocationMode
-import fr.purestudio.horizon.data.MediumBottom
 import fr.purestudio.horizon.data.PreviewCondition
 import fr.purestudio.horizon.data.Repository
 import fr.purestudio.horizon.data.Settings
@@ -477,8 +476,6 @@ fun SettingsScreen(initialKind: WidgetKind, resumeTick: MutableIntState, onAppli
             item {
                 SectionCard("Zone des prévisions", "Widgets 4×2 et 4×3 · jusqu'à 7 heures ou 7 jours.") {
                     RadioGroup(ForecastMode.entries, draft.forecastMode, { it.label }) { draft = draft.copy(forecastMode = it) }
-                    Label("Bas du widget 4×2 :")
-                    RadioGroup(MediumBottom.entries, draft.mediumBottom, { it.label }) { draft = draft.copy(mediumBottom = it) }
                     if (draft.forecastMode != ForecastMode.HIDDEN) {
                         SliderRow(
                             if (draft.forecastMode == ForecastMode.HOURLY) "Nombre de créneaux d'1 h" else "Nombre de jours",

@@ -16,7 +16,6 @@ import fr.purestudio.horizon.R
 import fr.purestudio.horizon.data.ClockTap
 import fr.purestudio.horizon.data.ForecastMode
 import fr.purestudio.horizon.data.HourFormat
-import fr.purestudio.horizon.data.MediumBottom
 import fr.purestudio.horizon.data.PreviewCondition
 import fr.purestudio.horizon.data.Repository
 import fr.purestudio.horizon.data.Settings
@@ -64,7 +63,7 @@ object WidgetRenderer {
         val rv = RemoteViews(ctx.packageName, kind.layout)
         val forecastOn = s.forecastMode != ForecastMode.HIDDEN && when (kind) {
             WidgetKind.LARGE -> true
-            WidgetKind.MEDIUM -> s.mediumBottom == MediumBottom.FORECAST
+            WidgetKind.MEDIUM -> true
             WidgetKind.SMALL -> false
         }
         val scene = BackgroundRenderer.resolve(ctx, s, weather, preview)
@@ -85,7 +84,7 @@ object WidgetRenderer {
         sp(rv, R.id.location, s.citySize * f[2])
         sp(rv, R.id.temp, s.tempSize * f[3])
         sp(rv, R.id.minmax, (s.tempSize * f[3] * 0.36f).coerceIn(11f, 22f))
-        sp(rv, R.id.steps, s.stepsSize * (if (kind == WidgetKind.LARGE) 1f else 0.93f))
+        sp(rv, R.id.steps, s.stepsSize * (if (kind == WidgetKind.LARGE) 1f else 0.86f))
 
         // ---------- Couleurs ----------
         listOf(
@@ -167,7 +166,7 @@ object WidgetRenderer {
 
         // ---------- Previsions ----------
         vis(rv, R.id.forecast, forecastOn)
-        vis(rv, R.id.extra_row, kind == WidgetKind.MEDIUM && !forecastOn)
+        vis(rv, R.id.extra_row, false)
         if (forecastOn) fillForecast(ctx, rv, s, weather, primary, lightPills, preview, if (kind == WidgetKind.MEDIUM) 0.82f else 1f, emojis)
 
         // ---------- Actions ----------
