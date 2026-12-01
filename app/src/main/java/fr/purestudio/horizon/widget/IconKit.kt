@@ -68,6 +68,40 @@ object IconKit {
         return bmp
     }
 
+    /** Lune dessinee selon sa phase reelle (hemisphere nord). */
+    fun moonBitmap(ctx: Context, sizeDp: Int, phase: Double): Bitmap {
+        val px = (sizeDp * ctx.resources.displayMetrics.density).toInt().coerceAtLeast(8)
+        val bmp = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bmp)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        val c = px / 2f
+        val r = px * 0.40f
+        // face sombre
+        paint.color = android.graphics.Color.argb(70, 255, 255, 255)
+        canvas.drawCircle(c, c, r, paint)
+        // face eclairee
+        val waxing = phase < 0.5
+        val k = kotlin.math.cos(2 * Math.PI * phase).toFloat() // 1 = nouvelle, -1 = pleine
+        val oval = android.graphics.RectF(c - r, c - r, c + r, c + r)
+        val half = android.graphics.Path().apply {
+            addArc(oval, if (waxing) -90f else 90f, 180f)
+            close()
+        }
+        val ellipse = android.graphics.Path().apply {
+            addOval(android.graphics.RectF(c - r * kotlin.math.abs(k), c - r, c + r * kotlin.math.abs(k), c + r), android.graphics.Path.Direction.CW)
+        }
+        val lit = android.graphics.Path()
+        lit.op(half, ellipse, if (k > 0) android.graphics.Path.Op.DIFFERENCE else android.graphics.Path.Op.UNION)
+        paint.color = android.graphics.Color.parseColor("#FFD15C")
+        canvas.drawPath(lit, paint)
+        // lisere
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = px * 0.02f
+        paint.color = android.graphics.Color.argb(120, 255, 220, 140)
+        canvas.drawCircle(c, c, r, paint)
+        return bmp
+    }
+
     fun applyWeather(
         ctx: Context, rv: RemoteViews, viewId: Int, code: Int, isDay: Boolean,
         s: Settings, color: Int, sizeDp: Int, emojis: Map<String, String>
@@ -75,7 +109,11 @@ object IconKit {
         val key = WeatherCodes.key(code, isDay)
         when (s.iconStyle) {
             IconStyle.COLOR -> {
-                rv.setImageViewResource(viewId, WeatherCodes.iconForKey(key))
+                if (key == "moon" && s.realMoon && sizeDp >= 30) {
+                    rv.setImageViewBitmap(viewId, moonBitmap(ctx, sizeDp, fr.purestudio.horizon.data.Insights.moonPhase()))
+                } else {
+                    rv.setImageViewResource(viewId, WeatherCodes.iconForKey(key))
+                }
                 rv.setInt(viewId, "setColorFilter", 0)
             }
             IconStyle.MONO -> {

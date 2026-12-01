@@ -84,7 +84,8 @@ object WidgetRenderer {
         val headerH = if (s.showDate || s.showCity || kind == WidgetKind.MEDIUM) 20f else 0f
         val mainH: Float = when (kind) {
             WidgetKind.LARGE -> heightDp - 26f - headerH -
-                    (if (s.showDetails) 16f else 0f) - (if (forecastOn) 104f else 0f)
+                    (if (s.showDetails) 16f else 0f) -
+                    (if (!forecastOn) 0f else if (s.forecastMode == ForecastMode.DAILY || rainLineNeeded(s, weather)) 124f else 106f)
             WidgetKind.MEDIUM -> heightDp - 22f - headerH - (if (forecastOn) 66f else 0f)
             WidgetKind.SMALL -> heightDp - 8f - (if (s.showDate || s.showCity) 16f else 0f)
         }
@@ -158,11 +159,7 @@ object WidgetRenderer {
                 if (t != null) "${Units.temp(t.min, s.tempUnit)} / ${Units.temp(t.max, s.tempUnit)}" else ""
             )
             rv.setTextViewText(R.id.condition, WeatherCodes.label(if (code >= 0) code else weather.code, isDay))
-            val parts = mutableListOf<String>()
-            if (!weather.apparent.isNaN()) parts += "Ressenti ${Units.temp(weather.apparent, s.tempUnit)}"
-            if (!weather.wind.isNaN()) parts += "Vent ${Units.wind(weather.wind, s.windUnit)}"
-            if (!weather.humidity.isNaN()) parts += "Hum. ${weather.humidity.toInt()} %"
-            rv.setTextViewText(R.id.details, parts.joinToString(" · "))
+            rv.setTextViewText(R.id.details, fr.purestudio.horizon.data.Insights.infoLine(ctx, weather, s))
         } else {
             rv.setTextViewText(R.id.temp, if (forced) "12°" else "--°")
             rv.setTextViewText(R.id.minmax, if (forced) "8° / 15°" else "")
@@ -189,6 +186,11 @@ object WidgetRenderer {
         if (interactive) bindActions(ctx, rv, s, widgetId)
         return rv
     }
+
+    /** Vrai si une 2e ligne "risque de pluie" est utile sous les temperatures horaires. */
+    private fun rainLineNeeded(s: Settings, weather: Weather?): Boolean =
+        s.showPrecip && s.forecastMode == ForecastMode.HOURLY && weather != null &&
+                weather.nextHours(s.forecastCount.coerceIn(2, 7)).any { it.precipProb >= 20 }
 
     private data class Slot(
         val label: String,
@@ -217,6 +219,7 @@ object WidgetRenderer {
         val forcedCode = if (preview != PreviewCondition.CURRENT) WeatherCodes.codeFor(preview) else -1
         val today = weather?.now()?.toLocalDate() ?: java.time.LocalDate.now()
 
+        val rainLine = large && rainLineNeeded(s, weather)
         val slots: List<Slot> = if (s.forecastMode == ForecastMode.DAILY) {
             // Semaine fixe : lundi -> dimanche, aujourd'hui mis en avant
             val week = weather?.weekDays() ?: run {
@@ -250,11 +253,19 @@ object WidgetRenderer {
                 val h = (java.time.LocalTime.now().hour + i + 1) % 24
                 Slot(String.format(Locale.FRANCE, "%02dh", h), if (forcedCode >= 0) forcedCode else 0, h in 8..18, "--°", i == 0)
             } else weather.nextHours(count).mapIndexed { i, h ->
+                val t = Units.temp(h.temp, s.tempUnit)
+                val temp: CharSequence = if (rainLine) {
+                    val pr = if (h.precipProb >= 20) "${h.precipProb}%" else " "
+                    SpannableString("$t\n$pr").apply {
+                        setSpan(RelativeSizeSpan(0.7f), t.length + 1, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                        setSpan(ForegroundColorSpan(Color.parseColor(if (light) "#1D6FD8" else "#8CC8FF")), t.length + 1, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    }
+                } else t
                 Slot(
                     h.time.format(DateTimeFormatter.ofPattern("HH'h'")),
                     if (forcedCode >= 0) forcedCode else h.code,
                     h.isDay,
-                    Units.temp(h.temp, s.tempUnit),
+                    temp,
                     i == 0
                 )
             }
@@ -312,6 +323,7 @@ object WidgetRenderer {
         }
 
         val weatherPi = when (s.weatherTap) {
+            WeatherTap.HORIZON -> activityPi(ctx, Intent(ctx, MainActivity::class.java).putExtra(MainActivity.EXTRA_PAGE, "detail"), base + 7)
             WeatherTap.APP_REFRESH -> activityPi(ctx, Intent(ctx, TapActivity::class.java), base + 3)
             WeatherTap.REFRESH -> broadcastPi(ctx, ActionReceiver.ACTION_REFRESH, base + 4)
             WeatherTap.TOGGLE -> broadcastPi(ctx, ActionReceiver.ACTION_TOGGLE, base + 5)

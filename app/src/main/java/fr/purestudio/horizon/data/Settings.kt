@@ -50,6 +50,7 @@ enum class ClockTap(val label: String) {
 }
 
 enum class WeatherTap(val label: String) {
+    HORIZON("Ouvrir la météo détaillée Horizon"),
     APP_REFRESH("Ouvrir une application Météo (+ actualiser)"),
     REFRESH("Actualiser les données uniquement"),
     TOGGLE("Basculer heure par heure / jour par jour"),
@@ -68,6 +69,25 @@ enum class WeatherSource(val label: String, val model: String?) {
     ECMWF("ECMWF (modèle européen via Open-Meteo)", "ecmwf_ifs025"),
     ICON("DWD ICON (modèle allemand via Open-Meteo)", "icon_seamless"),
     GFS("NOAA GFS (modèle américain via Open-Meteo)", "gfs_seamless")
+}
+
+enum class InfoItem(val label: String) {
+    SMART("💡 Résumé intelligent"),
+    FEELS("Ressenti"),
+    WIND("Vent"),
+    HUMIDITY("Humidité"),
+    RAIN("☔ Risque de pluie"),
+    UV("Indice UV"),
+    AQI("Qualité de l'air"),
+    SUN("Lever / coucher du soleil"),
+    ALARM("⏰ Prochaine alarme");
+
+    companion object {
+        fun parse(raw: String): List<InfoItem> =
+            raw.split(",").mapNotNull { n -> InfoItem.values().firstOrNull { it.name == n } }.distinct().sortedBy { it.ordinal }
+
+        fun serialize(items: Collection<InfoItem>): String = items.sortedBy { it.ordinal }.joinToString(",") { it.name }
+    }
 }
 
 enum class IconStyle(val label: String) {
@@ -102,6 +122,11 @@ data class Settings(
     val pinIcon: String = "",
     // Mises a jour
     val autoUpdate: Boolean = true,
+    // Nouveautes 1.1
+    val infoItems: String = "SMART,FEELS,WIND",
+    val realMoon: Boolean = true,
+    val showPrecip: Boolean = true,
+    val rainAlert: Boolean = false,
     // Previsions
     val forecastMode: ForecastMode = ForecastMode.HOURLY,
     val forecastCount: Int = 7,
@@ -171,6 +196,10 @@ object SettingsStore {
             dateIcon = p.getString("dateIcon", "") ?: "",
             pinIcon = p.getString("pinIcon", "") ?: "",
             autoUpdate = p.getBoolean("autoUpdate", d.autoUpdate),
+            infoItems = p.getString("infoItems", d.infoItems) ?: d.infoItems,
+            realMoon = p.getBoolean("realMoon", d.realMoon),
+            showPrecip = p.getBoolean("showPrecip", d.showPrecip),
+            rainAlert = p.getBoolean("rainAlert", d.rainAlert),
             forecastMode = p.enumOf("forecastMode", d.forecastMode),
             forecastCount = p.getInt("forecastCount", d.forecastCount),
             highlightFirst = p.getBoolean("highlightFirst", d.highlightFirst),
@@ -218,6 +247,10 @@ object SettingsStore {
             .putString("dateIcon", s.dateIcon)
             .putString("pinIcon", s.pinIcon)
             .putBoolean("autoUpdate", s.autoUpdate)
+            .putString("infoItems", s.infoItems)
+            .putBoolean("realMoon", s.realMoon)
+            .putBoolean("showPrecip", s.showPrecip)
+            .putBoolean("rainAlert", s.rainAlert)
             .putString("forecastMode", s.forecastMode.name)
             .putInt("forecastCount", s.forecastCount)
             .putBoolean("highlightFirst", s.highlightFirst)

@@ -9,6 +9,10 @@ Widget d'écran d'accueil élégant : heure, date, ville, météo en temps réel
 - Écran de réglages avec aperçu en direct et bouton « Appliquer au widget »
 - Prévisions heure par heure ou 7 jours en 4×2 et 4×3
 - Icônes personnalisables (couleur, monochrome ou émojis au choix)
+- **1.1** — Météo détaillée dans l'appli (24 h, 7 jours, UV, qualité de l'air, soleil, lune)
+- **1.1** — Résumé intelligent sur le widget (« Pluie vers 15h », « Gel cette nuit »…), ligne d'infos au choix
+- **1.1** — Lune dessinée selon sa phase réelle, risque de pluie dans les prévisions, alerte pluie
+- **1.1** — Thèmes en un geste, historique des pas sur 7 jours, réglages réorganisés
 - Mises à jour automatiques : téléchargement en Wi-Fi depuis les Releases puis notification d’installation
 
 ## Télécharger l'APK

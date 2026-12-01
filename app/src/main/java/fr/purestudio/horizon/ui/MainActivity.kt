@@ -17,6 +17,14 @@ import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.runtime.MutableState
+import androidx.compose.ui.res.painterResource
+import fr.purestudio.horizon.data.InfoItem
+import fr.purestudio.horizon.data.Insights
+import fr.purestudio.horizon.data.Units
+import fr.purestudio.horizon.data.WeatherCodes
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.material.icons.Icons
@@ -130,6 +138,11 @@ import java.util.Locale
 class MainActivity : ComponentActivity() {
 
     private val resumeTick = mutableIntStateOf(0)
+    private val openDetail = mutableStateOf(false)
+
+    companion object {
+        const val EXTRA_PAGE = "open_page"
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -147,12 +160,14 @@ class MainActivity : ComponentActivity() {
         }
 
         handleInstallIntent(intent)
+        if (!configMode && intent?.getStringExtra(EXTRA_PAGE) == "detail") openDetail.value = true
 
         setContent {
             HorizonTheme {
                 SettingsScreen(
                     initialKind = initialKind,
                     resumeTick = resumeTick,
+                    openDetail = openDetail,
                     onApplied = { if (configMode) finish() }
                 )
             }
@@ -162,6 +177,7 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         handleInstallIntent(intent)
+        if (intent.getStringExtra(EXTRA_PAGE) == "detail") openDetail.value = true
     }
 
     private fun handleInstallIntent(intent: Intent?) {
@@ -204,6 +220,7 @@ private val TEXT_COLORS = listOf(
 ).map { it.toInt() }
 
 private enum class Page(val emoji: String, val title: String) {
+    DETAIL("🌤️", "Météo détaillée"),
     APPEARANCE("🎨", "Apparence"),
     CONTENT("🧩", "Éléments affichés"),
     WEATHER("🌤️", "Météo & prévisions"),
@@ -219,7 +236,7 @@ private fun hhmm(millis: Long): String =
     Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("HH:mm"))
 
 @Composable
-fun SettingsScreen(initialKind: WidgetKind, resumeTick: MutableIntState, onApplied: () -> Unit) {
+fun SettingsScreen(initialKind: WidgetKind, resumeTick: MutableIntState, openDetail: MutableState<Boolean>, onApplied: () -> Unit) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
 
@@ -235,6 +252,14 @@ fun SettingsScreen(initialKind: WidgetKind, resumeTick: MutableIntState, onAppli
     var page by remember { mutableStateOf<Page?>(null) }
     var showPreview by remember { mutableStateOf(true) }
     var confirmReset by remember { mutableStateOf(false) }
+    val uiPrefs = remember { ctx.getSharedPreferences("horizon_ui", Context.MODE_PRIVATE) }
+    var whatsNew by remember { mutableStateOf(uiPrefs.getString("whats_new", "") != "1.1") }
+    LaunchedEffect(openDetail.value) {
+        if (openDetail.value) {
+            page = Page.DETAIL
+            openDetail.value = false
+        }
+    }
     val resumed = resumeTick.intValue
 
     fun doRefresh() {
@@ -298,7 +323,7 @@ fun SettingsScreen(initialKind: WidgetKind, resumeTick: MutableIntState, onAppli
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         bottomBar = {
-            Surface(color = MaterialTheme.colorScheme.background) {
+            if (page != Page.DETAIL) Surface(color = MaterialTheme.colorScheme.background) {
                 Button(
                     onClick = { applyNow() },
                     modifier = Modifier
@@ -341,7 +366,7 @@ fun SettingsScreen(initialKind: WidgetKind, resumeTick: MutableIntState, onAppli
                         Hint("Heure, météo et pas — en un coup d'œil")
                     }
                 }
-                FilterChip(
+                if (page != Page.DETAIL) FilterChip(
                     selected = showPreview,
                     onClick = { showPreview = !showPreview },
                     label = { Text(if (showPreview) "Aperçu ▴" else "Aperçu ▾") }
@@ -349,7 +374,7 @@ fun SettingsScreen(initialKind: WidgetKind, resumeTick: MutableIntState, onAppli
             }
 
             // ---------- Apercu (toujours visible) ----------
-            if (showPreview) {
+            if (showPreview && page != Page.DETAIL) {
                 Column(Modifier.padding(horizontal = 16.dp)) {
                     SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
                         WidgetKind.entries.forEachIndexed { i, k ->
@@ -390,6 +415,16 @@ fun SettingsScreen(initialKind: WidgetKind, resumeTick: MutableIntState, onAppli
                                 StatusLine(draft, tick + resumed)
                             }
                         }
+                        item { GroupTitle("Météo") }
+                        item {
+                            val w = weather
+                            MenuCard(
+                                listOf(
+                                    Page.DETAIL to if (w == null) "Prévisions heure par heure et sur 7 jours"
+                                    else "${Units.temp(w.temp, draft.tempUnit)} · ${WeatherCodes.label(w.currentCode(), w.isDayNow())} · ${Insights.smart(w, draft)}"
+                                )
+                            ) { page = it }
+                        }
                         item { GroupTitle("Personnaliser") }
                         item {
                             MenuCard(
@@ -425,8 +460,22 @@ fun SettingsScreen(initialKind: WidgetKind, resumeTick: MutableIntState, onAppli
                         item { Spacer(Modifier.height(12.dp)) }
                     }
 
+                    // ================= METEO DETAILLEE =================
+                    Page.DETAIL -> item {
+                        Column { WeatherDetail(weather, draft, tick + resumed, refreshing) { doRefresh() } }
+                    }
+
                     // ================= APPARENCE =================
                     Page.APPEARANCE -> {
+                        item {
+                            SectionCard("Thèmes en un geste", "Un appui règle le fond, la transparence et les icônes.") {
+                                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    THEMES.forEach { (name, apply) ->
+                                        FilterChip(selected = false, onClick = { draft = apply(draft) }, label = { Text(name) })
+                                    }
+                                }
+                            }
+                        }
                         item {
                             SectionCard("Fond") {
                                 BgMode.entries.forEach { m ->
@@ -526,7 +575,23 @@ fun SettingsScreen(initialKind: WidgetKind, resumeTick: MutableIntState, onAppli
                             SwitchRow("📍  Nom de la ville", draft.showCity) { draft = draft.copy(showCity = it) }
                             SwitchRow("🌡️  Min / max du jour", draft.showMinMax) { draft = draft.copy(showMinMax = it) }
                             SwitchRow("☁️  Condition (Ensoleillé…)", draft.showCondition, "Widget 4×3") { draft = draft.copy(showCondition = it) }
-                            SwitchRow("💨  Ressenti · vent · humidité", draft.showDetails, "Widget 4×3") { draft = draft.copy(showDetails = it) }
+                            SwitchRow("💡  Ligne d'infos", draft.showDetails, "Widget 4×3 · résumé intelligent, ressenti, UV…") { draft = draft.copy(showDetails = it) }
+                            if (draft.showDetails) {
+                                val chosen = InfoItem.parse(draft.infoItems)
+                                Hint("Contenu de la ligne (3 éléments conseillés) :")
+                                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    InfoItem.entries.forEach { it2 ->
+                                        FilterChip(
+                                            selected = it2 in chosen,
+                                            onClick = {
+                                                val next = if (it2 in chosen) chosen - it2 else chosen + it2
+                                                draft = draft.copy(infoItems = InfoItem.serialize(next))
+                                            },
+                                            label = { Text(it2.label) }
+                                        )
+                                    }
+                                }
+                            }
                             SwitchRow("👣  Podomètre", draft.showSteps, "Widgets 4×2 et 4×3") { draft = draft.copy(showSteps = it) }
                             SwitchRow(
                                 "📊  Prévisions",
@@ -552,6 +617,21 @@ fun SettingsScreen(initialKind: WidgetKind, resumeTick: MutableIntState, onAppli
                                 }
                                 if (draft.forecastMode != ForecastMode.HIDDEN) {
                                     SwitchRow("Mettre en avant l'heure en cours / aujourd'hui", draft.highlightFirst) { draft = draft.copy(highlightFirst = it) }
+                                }
+                                if (draft.forecastMode == ForecastMode.HOURLY) {
+                                    SwitchRow("Afficher le risque de pluie", draft.showPrecip, "Pourcentage sous l'heure dès 20 % · widget 4×3") { draft = draft.copy(showPrecip = it) }
+                                }
+                            }
+                        }
+                        item {
+                            SectionCard("Alertes") {
+                                SwitchRow(
+                                    "☔  Alerte pluie",
+                                    draft.rainAlert,
+                                    "Notification quand la pluie, la neige ou l'orage arrive dans les 2 heures"
+                                ) {
+                                    draft = draft.copy(rainAlert = it)
+                                    if (it && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                                 }
                             }
                         }
@@ -610,7 +690,20 @@ fun SettingsScreen(initialKind: WidgetKind, resumeTick: MutableIntState, onAppli
                     }
 
                     // ================= ICONES =================
-                    Page.ICONS -> item { IconsSection(draft) { draft = it } }
+                    Page.ICONS -> {
+                        item { IconsSection(draft) { draft = it } }
+                        item {
+                            val ph = remember(resumed) { Insights.moonPhase() }
+                            SectionCard("Lune") {
+                                SwitchRow(
+                                    "🌙  Phase de lune réelle",
+                                    draft.realMoon,
+                                    "Par nuit claire, la lune du widget suit sa vraie phase (icônes en couleur)"
+                                ) { draft = draft.copy(realMoon = it) }
+                                Hint("Ce soir : ${Insights.moonName(ph)} · éclairée à ${Insights.moonIllumination(ph)} %")
+                            }
+                        }
+                    }
 
                     // ================= PODOMETRE =================
                     Page.STEPS -> item {
@@ -632,6 +725,11 @@ fun SettingsScreen(initialKind: WidgetKind, resumeTick: MutableIntState, onAppli
                                     "Actif · ${NumberFormat.getIntegerInstance(Locale.FRANCE).format(steps ?: 0)} pas aujourd'hui. Appuyez sur le compteur du widget pour l'actualiser.",
                                     Color(0xFF16A34A)
                                 )
+                            }
+                            if (hasSensor && hasPerm) {
+                                val hist = remember(tick, resumed) { Repository.stepsHistory(ctx) }
+                                Label("7 derniers jours")
+                                StepsChart(hist)
                             }
                             Label("Icône")
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -798,6 +896,28 @@ fun SettingsScreen(initialKind: WidgetKind, resumeTick: MutableIntState, onAppli
         )
     }
 
+    if (whatsNew) {
+        AlertDialog(
+            onDismissRequest = { uiPrefs.edit().putString("whats_new", "1.1").apply(); whatsNew = false },
+            title = { Text("Nouveautés de la 1.1 ✨") },
+            text = {
+                Column {
+                    listOf(
+                        "🌤️ Météo détaillée dans l'appli : 24 h, 7 jours, UV, air, soleil, lune",
+                        "💡 Résumé intelligent sur le widget (« Pluie vers 15h »…)",
+                        "🌙 Lune affichée selon sa vraie phase",
+                        "☔ Risque de pluie dans les prévisions et alerte pluie",
+                        "🎨 Thèmes en un geste",
+                        "👣 Historique des pas sur 7 jours"
+                    ).forEach { Text(it, fontSize = 15.sp, modifier = Modifier.padding(vertical = 4.dp)) }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { uiPrefs.edit().putString("whats_new", "1.1").apply(); whatsNew = false }) { Text("C'est parti") }
+            }
+        )
+    }
+
     if (confirmReset) {
         AlertDialog(
             onDismissRequest = { confirmReset = false },
@@ -848,6 +968,17 @@ fun SettingsScreen(initialKind: WidgetKind, resumeTick: MutableIntState, onAppli
         )
     }
 }
+
+private val THEMES: List<Pair<String, (Settings) -> Settings>> = listOf(
+    "🌌 Ciel réel" to { s -> s.copy(bgMode = BgMode.DYNAMIC, opacity = 100, autoTextColor = true, iconStyle = IconStyle.COLOR) },
+    "🪟 Verre" to { s -> s.copy(bgMode = BgMode.GLASS, opacity = 80, autoTextColor = true, iconStyle = IconStyle.COLOR) },
+    "⚫ AMOLED" to { s -> s.copy(bgMode = BgMode.AMOLED, opacity = 100, autoTextColor = true, iconStyle = IconStyle.MONO) },
+    "⚪ Minimal clair" to { s -> s.copy(bgMode = BgMode.LIGHT, opacity = 100, autoTextColor = true, iconStyle = IconStyle.MONO) },
+    "🫥 Transparent" to { s -> s.copy(bgMode = BgMode.DARK, opacity = 0, autoTextColor = true, iconStyle = IconStyle.COLOR) },
+    "🟠 Pure" to { s -> s.copy(bgMode = BgMode.ORANGE, opacity = 100, autoTextColor = true, iconStyle = IconStyle.MONO) },
+    "📱 Material You" to { s -> s.copy(bgMode = BgMode.MATERIAL_YOU, opacity = 100, autoTextColor = true, iconStyle = IconStyle.COLOR) },
+    "😀 Émojis" to { s -> s.copy(iconStyle = IconStyle.EMOJI) }
+)
 
 private fun contentSummary(s: Settings): String {
     val on = listOfNotNull(
@@ -1144,5 +1275,186 @@ private fun SmallIconPicker(title: String, value: String, suggestions: List<Stri
             placeholder = { Text("Votre émoji") }
         )
         TonalButton("Appliquer", Modifier) { if (custom.isNotBlank()) onPick(custom.trim()) }
+    }
+}
+
+@Composable
+private fun StepsChart(hist: List<Pair<java.time.LocalDate, Int>>) {
+    val max = (hist.maxOfOrNull { it.second } ?: 0).coerceAtLeast(1)
+    val nf = NumberFormat.getIntegerInstance(Locale.FRANCE)
+    Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.Bottom) {
+        hist.forEachIndexed { i, (day, steps) ->
+            val last = i == hist.lastIndex
+            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(if (steps >= 1000) "${steps / 1000}k" else "$steps", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Box(
+                    Modifier
+                        .padding(top = 2.dp)
+                        .fillMaxWidth()
+                        .height((6 + 84f * steps / max).dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(if (last) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primaryContainer)
+                )
+                Text(
+                    day.dayOfWeek.getDisplayName(java.time.format.TextStyle.NARROW, Locale.FRANCE),
+                    fontSize = 12.sp, fontWeight = if (last) FontWeight.Bold else FontWeight.Normal,
+                    modifier = Modifier.padding(top = 4.dp)
+                )
+            }
+        }
+    }
+    val today = hist.lastOrNull()?.second ?: 0
+    val avg = if (hist.isEmpty()) 0 else hist.sumOf { it.second } / hist.size
+    Hint("Aujourd'hui ≈ ${String.format(Locale.FRANCE, "%.1f", today * 0.00075)} km · moyenne ${nf.format(avg)} pas/jour")
+}
+
+@Composable
+private fun WeatherDetail(w: Weather?, s: Settings, tick: Int, refreshing: Boolean, onRefresh: () -> Unit) {
+    val ctx = LocalContext.current
+    if (w == null) {
+        SectionCard("Pas encore de données") {
+            Hint("Autorisez la localisation ou choisissez une ville, puis actualisez.")
+            TonalButton(if (refreshing) "Actualisation…" else "↻ Actualiser", enabled = !refreshing) { onRefresh() }
+        }
+        return
+    }
+    val isDay = w.isDayNow()
+    val code = w.currentCode()
+    val scene = remember(tick, code, isDay) { BackgroundRenderer.resolve(ctx, s.copy(bgMode = BgMode.DYNAMIC), w) }
+    val today = w.today()
+    val hm = DateTimeFormatter.ofPattern("HH:mm")
+
+    // ---------- En-tete ----------
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 8.dp)
+            .clip(RoundedCornerShape(28.dp))
+            .background(Brush.verticalGradient(scene.colors.map { Color(it) }))
+            .padding(22.dp)
+    ) {
+        Text("📍 ${Repository.locationName(ctx, s)}", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Medium)
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 6.dp)) {
+            Text(Units.temp(w.temp, s.tempUnit), color = Color.White, fontSize = 76.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+            Image(painterResource(WeatherCodes.icon(code, isDay)), contentDescription = null, modifier = Modifier.size(84.dp))
+        }
+        Text(WeatherCodes.label(code, isDay), color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Medium)
+        Text(
+            "Ressenti ${Units.temp(w.apparent, s.tempUnit)}" + (today?.let { " · ${Units.temp(it.min, s.tempUnit)} / ${Units.temp(it.max, s.tempUnit)}" } ?: ""),
+            color = Color.White.copy(alpha = 0.85f), fontSize = 15.sp
+        )
+        Spacer(Modifier.height(12.dp))
+        Text(
+            Insights.smart(w, s), color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Medium,
+            modifier = Modifier
+                .clip(RoundedCornerShape(50))
+                .background(Color.White.copy(alpha = 0.16f))
+                .padding(horizontal = 14.dp, vertical = 7.dp)
+        )
+    }
+
+    // ---------- 24 heures ----------
+    SectionCard("Prochaines 24 heures") {
+        val hours = remember(tick) { w.nextHours(24) }
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            items(hours) { h ->
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text("${h.time.hour}h", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Image(painterResource(WeatherCodes.icon(h.code, h.isDay)), contentDescription = null, modifier = Modifier.padding(vertical = 6.dp).size(30.dp))
+                    Text(Units.temp(h.temp, s.tempUnit), fontSize = 16.sp, fontWeight = FontWeight.Medium)
+                    Text(
+                        if (h.precipProb >= 20) "${h.precipProb}%" else " ",
+                        fontSize = 12.sp, color = Color(0xFF2F80ED)
+                    )
+                }
+            }
+        }
+    }
+
+    // ---------- 7 jours ----------
+    SectionCard("7 prochains jours") {
+        val days = remember(tick) { w.upcomingDays(7) }
+        val lo = days.minOfOrNull { it.min } ?: 0.0
+        val hi = (days.maxOfOrNull { it.max } ?: 1.0).coerceAtLeast(lo + 1.0)
+        val todayDate = w.now().toLocalDate()
+        days.forEach { d ->
+            Row(Modifier.fillMaxWidth().padding(vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    if (d.date == todayDate) "Aujourd'hui"
+                    else d.date.format(DateTimeFormatter.ofPattern("EEE d", Locale.FRANCE)).replaceFirstChar { it.uppercase() },
+                    fontSize = 15.sp, fontWeight = if (d.date == todayDate) FontWeight.SemiBold else FontWeight.Normal,
+                    modifier = Modifier.width(92.dp)
+                )
+                Image(painterResource(WeatherCodes.icon(d.code, true)), contentDescription = null, modifier = Modifier.size(26.dp))
+                Text(
+                    if (d.precipProb >= 20) "${d.precipProb}%" else "",
+                    fontSize = 12.sp, color = Color(0xFF2F80ED), modifier = Modifier.width(40.dp).padding(start = 6.dp)
+                )
+                Text(Units.temp(d.min, s.tempUnit), fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.width(34.dp))
+                Row(
+                    Modifier
+                        .weight(1f)
+                        .height(6.dp)
+                        .clip(RoundedCornerShape(3.dp))
+                        .background(MaterialTheme.colorScheme.outlineVariant)
+                ) {
+                    val a = ((d.min - lo) / (hi - lo)).toFloat().coerceIn(0f, 1f)
+                    val b = ((d.max - d.min) / (hi - lo)).toFloat().coerceIn(0.05f, 1f)
+                    val c = (1f - a - b).coerceAtLeast(0f)
+                    Spacer(Modifier.weight(a + 0.001f))
+                    Box(
+                        Modifier
+                            .weight(b)
+                            .height(6.dp)
+                            .clip(RoundedCornerShape(3.dp))
+                            .background(Brush.horizontalGradient(listOf(Color(0xFF5AB4FF), Color(0xFFFFB347))))
+                    )
+                    Spacer(Modifier.weight(c + 0.001f))
+                }
+                Text(Units.temp(d.max, s.tempUnit), fontSize = 14.sp, fontWeight = FontWeight.Medium, modifier = Modifier.width(38.dp).padding(start = 8.dp))
+            }
+        }
+    }
+
+    // ---------- Tuiles ----------
+    val uv = w.uvNow()
+    val aqi = remember(tick) { Repository.aqi(ctx) }
+    val phase = remember(tick) { Insights.moonPhase() }
+    val tiles = listOfNotNull(
+        Triple("💨", "Vent", "${Units.wind(w.wind, s.windUnit)} ${Insights.windDir(w.windDir)}".trim()),
+        if (w.humidity.isNaN()) null else Triple("💧", "Humidité", "${w.humidity.toInt()} %"),
+        if (uv.isNaN()) null else Triple("☀️", "Indice UV", "${uv.toInt()} · ${Insights.uvLabel(uv)}"),
+        if (aqi < 0) null else Triple("🍃", "Qualité de l'air", "$aqi · ${Insights.aqiLabel(aqi)}"),
+        today?.sunrise?.let { Triple("🌅", "Lever du soleil", it.format(hm)) },
+        today?.sunset?.let { Triple("🌇", "Coucher du soleil", it.format(hm)) },
+        today?.precipSum?.takeIf { !it.isNaN() }?.let { Triple("☔", "Pluie aujourd'hui", String.format(Locale.FRANCE, "%.1f mm", it)) },
+        if (w.pressure.isNaN()) null else Triple("🧭", "Pression", "${w.pressure.toInt()} hPa"),
+        Triple("🌙", Insights.moonName(phase), "Éclairée à ${Insights.moonIllumination(phase)} %")
+    )
+    Column(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        tiles.chunked(2).forEach { pair ->
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                pair.forEach { (emoji, title, value) ->
+                    Card(
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(20.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                    ) {
+                        Column(Modifier.padding(14.dp)) {
+                            Text("$emoji  $title", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(value, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 4.dp))
+                        }
+                    }
+                }
+                if (pair.size == 1) Spacer(Modifier.weight(1f))
+            }
+        }
+    }
+
+    Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+        val last = remember(tick) { Repository.lastSync(ctx) }
+        Hint("Données Open-Meteo" + if (last > 0) " · mises à jour à ${hhmm(last)}" else "")
+        TonalButton(if (refreshing) "Actualisation…" else "↻ Actualiser", enabled = !refreshing) { onRefresh() }
     }
 }

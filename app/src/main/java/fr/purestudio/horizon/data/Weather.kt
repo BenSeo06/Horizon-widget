@@ -10,14 +10,24 @@ import kotlin.math.roundToInt
 
 enum class Sky { CLEAR, PARTLY, CLOUDY, FOG, DRIZZLE, RAIN, SNOW, STORM }
 
-data class HourPoint(val time: LocalDateTime, val temp: Double, val code: Int, val isDay: Boolean)
+data class HourPoint(
+    val time: LocalDateTime,
+    val temp: Double,
+    val code: Int,
+    val isDay: Boolean,
+    val precipProb: Int = -1,
+    val uv: Double = Double.NaN
+)
 data class DayPoint(
     val date: LocalDate,
     val code: Int,
     val max: Double,
     val min: Double,
     val sunrise: LocalDateTime?,
-    val sunset: LocalDateTime?
+    val sunset: LocalDateTime?,
+    val precipProb: Int = -1,
+    val precipSum: Double = Double.NaN,
+    val uvMax: Double = Double.NaN
 )
 
 data class Weather(
@@ -28,8 +38,31 @@ data class Weather(
     val wind: Double,
     val code: Int,
     val hours: List<HourPoint>,
-    val days: List<DayPoint>
+    val days: List<DayPoint>,
+    val windDir: Double = Double.NaN,
+    val pressure: Double = Double.NaN
 ) {
+    fun currentHour(): HourPoint? {
+        val n = now()
+        return hours.lastOrNull { !it.time.isAfter(n) }
+    }
+
+    fun uvNow(): Double = currentHour()?.uv ?: Double.NaN
+
+    /** Aujourd'hui inclus. */
+    fun upcomingDays(count: Int): List<DayPoint> {
+        val d = now().toLocalDate()
+        return days.filter { !it.date.isBefore(d) }.take(count)
+    }
+
+    /** Prochain lever ou coucher du soleil : (estUnLever, heure). */
+    fun nextSunEvent(): Pair<Boolean, LocalDateTime>? {
+        val n = now()
+        return days.flatMap { listOfNotNull(it.sunrise?.let { t -> true to t }, it.sunset?.let { t -> false to t }) }
+            .filter { it.second.isAfter(n) }
+            .minByOrNull { it.second }
+    }
+
     fun now(): LocalDateTime = LocalDateTime.now(zone)
 
     fun today(): DayPoint? {
@@ -111,6 +144,8 @@ data class Weather(
             val hTemp = h?.optJSONArray("temperature_2m")
             val hCode = h?.optJSONArray("weather_code")
             val hDay = h?.optJSONArray("is_day")
+            val hProb = h?.optJSONArray("precipitation_probability")
+            val hUv = h?.optJSONArray("uv_index")
             val hours = mutableListOf<HourPoint>()
             var lastCode = 0
             if (hTime != null) {
@@ -120,7 +155,7 @@ data class Weather(
                     val c = hCode.int(i, lastCode).also { lastCode = it }
                     val time = LocalDateTime.parse(hTime.getString(i))
                     val day = hDay.int(i, if (time.hour in 7..18) 1 else 0) == 1
-                    hours += HourPoint(time, t, c, day)
+                    hours += HourPoint(time, t, c, day, hProb.int(i, -1), hUv.dbl(i))
                 }
             }
 
@@ -131,6 +166,9 @@ data class Weather(
             val dMin = d?.optJSONArray("temperature_2m_min")
             val dRise = d?.optJSONArray("sunrise")
             val dSet = d?.optJSONArray("sunset")
+            val dProb = d?.optJSONArray("precipitation_probability_max")
+            val dSum = d?.optJSONArray("precipitation_sum")
+            val dUv = d?.optJSONArray("uv_index_max")
             val days = mutableListOf<DayPoint>()
             if (dTime != null) {
                 for (i in 0 until dTime.length()) {
@@ -143,7 +181,10 @@ data class Weather(
                         max = max,
                         min = min,
                         sunrise = dRise.str(i)?.let { runCatching { LocalDateTime.parse(it) }.getOrNull() },
-                        sunset = dSet.str(i)?.let { runCatching { LocalDateTime.parse(it) }.getOrNull() }
+                        sunset = dSet.str(i)?.let { runCatching { LocalDateTime.parse(it) }.getOrNull() },
+                        precipProb = dProb.int(i, -1),
+                        precipSum = dSum.dbl(i),
+                        uvMax = dUv.dbl(i)
                     )
                 }
             }
@@ -166,7 +207,9 @@ data class Weather(
                 wind = c.dbl("wind_speed_10m"),
                 code = code,
                 hours = hours,
-                days = days
+                days = days,
+                windDir = c.dbl("wind_direction_10m"),
+                pressure = c.dbl("pressure_msl")
             )
         }
     }

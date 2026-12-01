@@ -58,9 +58,9 @@ object Repository {
         val sb = StringBuilder("https://api.open-meteo.com/v1/forecast")
         sb.append("?latitude=").append(fmt(lat))
         sb.append("&longitude=").append(fmt(lon))
-        sb.append("&current=temperature_2m,apparent_temperature,relative_humidity_2m,is_day,weather_code,wind_speed_10m")
-        sb.append("&hourly=temperature_2m,weather_code,is_day")
-        sb.append("&daily=weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset")
+        sb.append("&current=temperature_2m,apparent_temperature,relative_humidity_2m,is_day,weather_code,wind_speed_10m,wind_direction_10m,pressure_msl")
+        sb.append("&hourly=temperature_2m,weather_code,is_day,precipitation_probability,uv_index")
+        sb.append("&daily=weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset,precipitation_probability_max,precipitation_sum,uv_index_max")
         sb.append("&timezone=auto&past_days=7&forecast_days=8")
         source.model?.let { sb.append("&models=").append(it) }
         return sb.toString()
@@ -127,6 +127,18 @@ object Repository {
                 .putString("weather_source", s.source.label.substringBefore(" ("))
                 .putString("weather_error", "")
                 .apply()
+            // Qualite de l'air (facultatif : un echec ne bloque rien)
+            try {
+                val aq = JSONObject(
+                    httpGet(
+                        "https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${fmt(coords.first)}" +
+                                "&longitude=${fmt(coords.second)}&current=european_aqi"
+                    )
+                ).optJSONObject("current")
+                val v = if (aq != null && !aq.isNull("european_aqi")) aq.optInt("european_aqi", -1) else -1
+                cache(ctx).edit().putInt("aqi", v).apply()
+            } catch (_: Exception) {
+            }
             null
         } catch (e: Exception) {
             val msg = "Échec de la synchro : ${e.message ?: e.javaClass.simpleName}"
@@ -294,9 +306,52 @@ object Repository {
             .putLong("steps_last_counter", counter)
             .putInt("steps_today", steps)
             .apply()
+        saveHistory(ctx, today, steps)
+    }
+
+    private fun saveHistory(ctx: Context, day: String, steps: Int) {
+        try {
+            val p = cache(ctx)
+            val o = JSONObject(p.getString("steps_hist", "{}") ?: "{}")
+            o.put(day, steps)
+            val limit = LocalDate.now().minusDays(14).toString()
+            val old = o.keys().asSequence().filter { it < limit }.toList()
+            old.forEach { o.remove(it) }
+            p.edit().putString("steps_hist", o.toString()).apply()
+        } catch (_: Exception) {
+        }
+    }
+
+    /** Pas des 7 derniers jours (aujourd'hui en dernier). */
+    fun stepsHistory(ctx: Context): List<Pair<LocalDate, Int>> {
+        val o = try {
+            JSONObject(cache(ctx).getString("steps_hist", "{}") ?: "{}")
+        } catch (e: Exception) {
+            JSONObject()
+        }
+        val today = LocalDate.now()
+        return (6 downTo 0).map { i ->
+            val d = today.minusDays(i.toLong())
+            d to (if (i == 0) (stepsToday(ctx) ?: 0) else o.optInt(d.toString(), 0))
+        }
+    }
+
+    fun aqi(ctx: Context): Int = cache(ctx).getInt("aqi", -1)
+
+    /** Prochaine alarme du telephone, ex. "07:00" ou "sam. 07:00". */
+    fun nextAlarm(ctx: Context): String? = try {
+        val am = ctx.getSystemService(Context.ALARM_SERVICE) as android.app.AlarmManager
+        am.nextAlarmClock?.let { info ->
+            val t = java.time.Instant.ofEpochMilli(info.triggerTime).atZone(java.time.ZoneId.systemDefault())
+            val soon = info.triggerTime - System.currentTimeMillis() < 24 * 3600_000L
+            t.format(java.time.format.DateTimeFormatter.ofPattern(if (soon) "HH:mm" else "EEE HH:mm", Locale.FRANCE))
+        }
+    } catch (e: Exception) {
+        null
     }
 
     fun resetSteps(ctx: Context) {
+        saveHistory(ctx, LocalDate.now().toString(), 0)
         cache(ctx).edit()
             .putString("steps_day", LocalDate.now().toString())
             .putInt("steps_today", 0)

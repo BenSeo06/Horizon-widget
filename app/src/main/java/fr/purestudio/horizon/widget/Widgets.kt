@@ -119,6 +119,10 @@ class RefreshWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ct
         }
         val error = Repository.refresh(ctx)
         WidgetUpdater.updateAll(ctx)
+        if (error == null) try {
+            fr.purestudio.horizon.data.Alerts.maybeRain(ctx)
+        } catch (_: Exception) {
+        }
         return if (error != null && runAttemptCount < 2) Result.retry() else Result.success()
     }
 }
@@ -161,7 +165,7 @@ class TapActivity : Activity() {
         super.onCreate(savedInstanceState)
         WidgetUpdater.refreshNow(this)
         val target = WeatherApps.launchIntent(this, SettingsStore.load(this).weatherApp)
-            ?: Intent(this, MainActivity::class.java)
+            ?: Intent(this, MainActivity::class.java).putExtra(MainActivity.EXTRA_PAGE, "detail")
         try {
             startActivity(target.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         } catch (_: Exception) {

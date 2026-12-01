@@ -177,8 +177,8 @@ object BackgroundRenderer {
             repeat(count) {
                 val x = rnd.nextFloat() * bw
                 val y = rnd.nextFloat() * bh * 0.62f
-                val r = (0.6f + rnd.nextFloat() * 1.4f) * px
-                paint.color = Color.argb(90 + rnd.nextInt(150), 255, 255, 255)
+                val r = (0.35f + rnd.nextFloat() * 0.75f) * px
+                paint.color = Color.argb(70 + rnd.nextInt(140), 255, 255, 255)
                 canvas.drawCircle(x, y, r, paint)
             }
             // quelques etoiles scintillantes
