@@ -983,7 +983,7 @@ private val THEMES: List<Pair<String, (Settings) -> Settings>> = listOf(
     "Transparent" to { s -> s.copy(bgMode = BgMode.DARK, opacity = 0, autoTextColor = true, iconStyle = IconStyle.COLOR) },
     "Pure" to { s -> s.copy(bgMode = BgMode.ORANGE, opacity = 100, autoTextColor = true, iconStyle = IconStyle.MONO) },
     "Material You" to { s -> s.copy(bgMode = BgMode.MATERIAL_YOU, opacity = 100, autoTextColor = true, iconStyle = IconStyle.COLOR) },
-    "Émojis" to { s -> s.copy(iconStyle = IconStyle.EMOJI) }
+    "Trait fin" to { s -> s.copy(bgMode = BgMode.NIGHT, opacity = 100, autoTextColor = true, iconStyle = IconStyle.LINE) }
 )
 
 private fun contentSummary(s: Settings): String {
@@ -1231,54 +1231,60 @@ private fun AppPickerDialog(title: String, onDismiss: () -> Unit, onPick: (Strin
 
 @Composable
 private fun IconsSection(draft: Settings, onChange: (Settings) -> Unit) {
-    val emojis = remember(draft.customEmojis) { IconKit.parse(draft.customEmojis) }
-    SectionCard("Icônes", "Style des icônes météo et icônes de la date / de la ville.") {
-        Label("Icônes météo :")
-        RadioGroup(IconStyle.entries, draft.iconStyle, { it.label }) { onChange(draft.copy(iconStyle = it)) }
-        if (draft.iconStyle == IconStyle.EMOJI) {
-            Label("Un émoji par condition :")
-            IconKit.KEYS.forEach { (key, name) ->
-                var value by remember(key, draft.customEmojis) { mutableStateOf(emojis[key] ?: "") }
-                Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(name, fontSize = 15.sp, modifier = Modifier.weight(1f))
-                    OutlinedTextField(
-                        value = value,
-                        onValueChange = { v ->
-                            value = v.take(4)
-                            if (value.isNotBlank()) onChange(draft.copy(customEmojis = IconKit.serialize(emojis + (key to value.trim()))))
-                        },
-                        singleLine = true,
-                        modifier = Modifier.width(96.dp),
-                        shape = RoundedCornerShape(14.dp),
-                        textStyle = androidx.compose.ui.text.TextStyle(fontSize = 20.sp)
-                    )
+    val styles = listOf(IconStyle.COLOR, IconStyle.MONO, IconStyle.LINE)
+    SectionCard("Icônes météo", "Trois styles dessinés pour Horizon.") {
+        RadioGroup(styles, if (draft.iconStyle in styles) draft.iconStyle else IconStyle.COLOR, { it.label }) { onChange(draft.copy(iconStyle = it)) }
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .padding(top = 8.dp)
+                .clip(RoundedCornerShape(18.dp))
+                .background(Color(0xFF16254D))
+                .padding(vertical = 14.dp),
+            horizontalArrangement = Arrangement.SpaceEvenly
+        ) {
+            listOf("sun", "partly_day", "cloud", "rain", "storm", "snow", "moon").forEach { key ->
+                when (draft.iconStyle) {
+                    IconStyle.LINE -> Icon(painterResource(IconKit.lineIcon(key)), null, tint = Color.White, modifier = Modifier.size(28.dp))
+                    IconStyle.MONO -> Icon(painterResource(WeatherCodes.iconForKey(key)), null, tint = Color.White, modifier = Modifier.size(28.dp))
+                    else -> Image(painterResource(WeatherCodes.iconForKey(key)), null, modifier = Modifier.size(28.dp))
                 }
             }
-            TonalButton("Revenir aux émojis par défaut", Modifier) { onChange(draft.copy(customEmojis = "")) }
         }
-        SmallIconPicker("Icône de la date", draft.dateIcon, listOf("📅", "🗓️", "📆", "⏰")) { onChange(draft.copy(dateIcon = it)) }
-        SmallIconPicker("Icône de la ville", draft.pinIcon, listOf("📍", "🏠", "🌍", "🏙️")) { onChange(draft.copy(pinIcon = it)) }
+    }
+    SectionCard("Icônes de la date et de la ville", "Elles prennent la couleur du texte du widget.") {
+        SmallIconPicker("Date", draft.dateIcon, R.drawable.ic_calendar, listOf("v:calendar", "v:clock", "v:sun")) { onChange(draft.copy(dateIcon = it)) }
+        SmallIconPicker("Ville", draft.pinIcon, R.drawable.ic_pin, listOf("v:pin", "v:home", "v:globe", "v:nav")) { onChange(draft.copy(pinIcon = it)) }
     }
 }
 
 @Composable
-private fun SmallIconPicker(title: String, value: String, suggestions: List<String>, onPick: (String) -> Unit) {
-    var custom by remember(value) { mutableStateOf(if (value == IconKit.HIDDEN) "" else value) }
-    Label("$title :")
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        FilterChip(selected = value.isBlank(), onClick = { onPick("") }, label = { Text("Par défaut") })
-        FilterChip(selected = value == IconKit.HIDDEN, onClick = { onPick(IconKit.HIDDEN) }, label = { Text("Aucune") })
-        suggestions.forEach { e ->
-            FilterChip(selected = value == e, onClick = { onPick(e) }, label = { Text(e, fontSize = 18.sp) })
+private fun SmallIconPicker(title: String, value: String, defaultRes: Int, options: List<String>, onPick: (String) -> Unit) {
+    Label(title)
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        val current = if (value.isBlank() || value == IconKit.HIDDEN || value in options) value else ""
+        (listOf("") + options + IconKit.HIDDEN).forEach { opt ->
+            val sel = current == opt
+            Box(
+                Modifier
+                    .size(48.dp)
+                    .clip(RoundedCornerShape(15.dp))
+                    .background(if (sel) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)
+                    .border(
+                        if (sel) 2.dp else 1.dp,
+                        if (sel) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+                        RoundedCornerShape(15.dp)
+                    )
+                    .clickable { onPick(opt) },
+                contentAlignment = Alignment.Center
+            ) {
+                if (opt == IconKit.HIDDEN) Text("Sans", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                else Icon(
+                    painterResource(IconKit.SMALL[opt] ?: defaultRes), contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(22.dp)
+                )
+            }
         }
-    }
-    ButtonRow {
-        OutlinedTextField(
-            value = custom, onValueChange = { custom = it.take(4) }, singleLine = true,
-            modifier = Modifier.weight(1f), shape = RoundedCornerShape(16.dp),
-            placeholder = { Text("Votre émoji") }
-        )
-        TonalButton("Appliquer", Modifier) { if (custom.isNotBlank()) onPick(custom.trim()) }
     }
 }
 

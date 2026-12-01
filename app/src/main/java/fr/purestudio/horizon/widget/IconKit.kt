@@ -39,6 +39,30 @@ object IconKit {
         "storm" to "⛈️"
     )
 
+    fun lineIcon(key: String): Int = when (key) {
+        "sun" -> fr.purestudio.horizon.R.drawable.ic_l_sun
+        "moon" -> fr.purestudio.horizon.R.drawable.ic_l_moon
+        "partly_day" -> fr.purestudio.horizon.R.drawable.ic_l_partly_day
+        "partly_night" -> fr.purestudio.horizon.R.drawable.ic_l_partly_night
+        "fog" -> fr.purestudio.horizon.R.drawable.ic_l_fog
+        "drizzle" -> fr.purestudio.horizon.R.drawable.ic_l_drizzle
+        "rain" -> fr.purestudio.horizon.R.drawable.ic_l_rain
+        "snow" -> fr.purestudio.horizon.R.drawable.ic_l_snow
+        "storm" -> fr.purestudio.horizon.R.drawable.ic_l_storm
+        else -> fr.purestudio.horizon.R.drawable.ic_l_cloud
+    }
+
+    /** Icones au choix pour la date et la ville (valeur stockee : "v:nom"). */
+    val SMALL: Map<String, Int> = mapOf(
+        "v:calendar" to fr.purestudio.horizon.R.drawable.ic_s_calendar,
+        "v:clock" to fr.purestudio.horizon.R.drawable.ic_s_clock,
+        "v:sun" to fr.purestudio.horizon.R.drawable.ic_s_sun,
+        "v:pin" to fr.purestudio.horizon.R.drawable.ic_s_pin,
+        "v:home" to fr.purestudio.horizon.R.drawable.ic_s_home,
+        "v:globe" to fr.purestudio.horizon.R.drawable.ic_s_globe,
+        "v:nav" to fr.purestudio.horizon.R.drawable.ic_s_nav
+    )
+
     /** Valeur speciale : icone masquee. */
     const val HIDDEN = "-"
 
@@ -120,6 +144,10 @@ object IconKit {
                 rv.setImageViewResource(viewId, WeatherCodes.iconForKey(key))
                 rv.setInt(viewId, "setColorFilter", color)
             }
+            IconStyle.LINE -> {
+                rv.setImageViewResource(viewId, lineIcon(key))
+                rv.setInt(viewId, "setColorFilter", color)
+            }
             IconStyle.EMOJI -> {
                 rv.setImageViewBitmap(viewId, emojiBitmap(ctx, emojis[key] ?: DEFAULT_EMOJIS.getValue(key), sizeDp))
                 rv.setInt(viewId, "setColorFilter", 0)
@@ -134,8 +162,8 @@ object IconKit {
                 rv.setViewVisibility(viewId, View.GONE)
                 false
             }
-            value.isBlank() -> {
-                rv.setImageViewResource(viewId, defaultRes)
+            value.isBlank() || SMALL.containsKey(value) -> {
+                rv.setImageViewResource(viewId, SMALL[value] ?: defaultRes)
                 rv.setInt(viewId, "setColorFilter", color)
                 true
             }

@@ -92,7 +92,8 @@ enum class InfoItem(val label: String) {
 
 enum class IconStyle(val label: String) {
     COLOR("Couleur (par défaut)"),
-    MONO("Monochrome (couleur du texte)"),
+    MONO("Monochrome plein"),
+    LINE("Trait fin"),
     EMOJI("Émojis (personnalisables)")
 }
 
