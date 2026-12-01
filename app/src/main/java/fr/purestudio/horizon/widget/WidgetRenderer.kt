@@ -78,12 +78,28 @@ object WidgetRenderer {
             WidgetKind.MEDIUM -> if (forecastOn) floatArrayOf(0.8f, 0.9f, 0.9f, 0.8f) else floatArrayOf(0.9f, 0.93f, 0.93f, 0.86f)
             WidgetKind.LARGE -> floatArrayOf(1f, 1f, 1f, 1f)
         }
-        val clockSize = s.clockSize * f[0] * (if (s.showSeconds) 0.78f else 1f)
+        // ---- Adaptation a la taille reelle du widget (evite l'heure coupee) ----
+        val steps0 = Repository.stepsToday(ctx)
+        val stepsShown = s.showSteps && (steps0 != null || !interactive)
+        val headerH = if (s.showDate || s.showCity || kind == WidgetKind.MEDIUM) 20f else 0f
+        val mainH: Float = when (kind) {
+            WidgetKind.LARGE -> heightDp - 26f - headerH -
+                    (if (s.showDetails) 16f else 0f) - (if (forecastOn) 104f else 0f)
+            WidgetKind.MEDIUM -> heightDp - 22f - headerH - (if (forecastOn) 66f else 0f)
+            WidgetKind.SMALL -> heightDp - 8f - (if (s.showDate || s.showCity) 16f else 0f)
+        }
+        val clockColumnH = mainH - (if (kind == WidgetKind.LARGE && stepsShown) 34f else 0f)
+        val chars = if (s.showSeconds) 4.0f else 2.75f
+        val clockByHeight = clockColumnH / 1.2f
+        val clockByWidth = widthDp * 0.52f / chars
+        val clockSize = minOf(s.clockSize * f[0] * (if (s.showSeconds) 0.78f else 1f), clockByHeight, clockByWidth).coerceAtLeast(18f)
+        val tempExtra = (if (s.showMinMax) 17f else 0f) + (if (kind == WidgetKind.LARGE && s.showCondition) 15f else 0f)
+        val tempSize = minOf(s.tempSize * f[3], (mainH - (if (kind == WidgetKind.SMALL) 14f else tempExtra)) / 1.2f, widthDp * 0.2f).coerceAtLeast(16f)
         sp(rv, R.id.clock, clockSize)
         sp(rv, R.id.date, s.dateSize * f[1])
         sp(rv, R.id.location, s.citySize * f[2])
-        sp(rv, R.id.temp, s.tempSize * f[3])
-        sp(rv, R.id.minmax, (s.tempSize * f[3] * 0.36f).coerceIn(11f, 22f))
+        sp(rv, R.id.temp, tempSize)
+        sp(rv, R.id.minmax, (tempSize * 0.4f).coerceIn(11f, 20f))
         sp(rv, R.id.steps, s.stepsSize * (if (kind == WidgetKind.LARGE) 1f else 0.82f))
 
         // ---------- Couleurs ----------
@@ -197,7 +213,7 @@ object WidgetRenderer {
         val large = scale >= 1f
         val labelSize = ((s.forecastSize - 2f) * scale).coerceAtLeast(9f)
         val tempSize = (s.forecastSize + 1f) * scale
-        val iconDp = if (large) 28 else 22
+        val iconDp = if (large) 28 else 18
         val forcedCode = if (preview != PreviewCondition.CURRENT) WeatherCodes.codeFor(preview) else -1
         val today = weather?.now()?.toLocalDate() ?: java.time.LocalDate.now()
 
