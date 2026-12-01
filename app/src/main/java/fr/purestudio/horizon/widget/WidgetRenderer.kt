@@ -49,6 +49,15 @@ object WidgetRenderer {
 
     private val DARK_TEXT = Color.parseColor("#1B1F27")
 
+    private var lastClock = 0f
+    private var lastTemp = 0f
+
+    /**
+     * Construit le widget. Avant le rendu final, la mise en page est mesuree hors ecran a la taille
+     * reelle du widget : si l'heure ou la temperature debordent, elles sont reduites jusqu'a ce que
+     * tout tienne (le podometre n'est ainsi jamais ecrase).
+     */
+    @Synchronized
     fun build(
         ctx: Context,
         kind: WidgetKind,
@@ -60,6 +69,67 @@ object WidgetRenderer {
         preview: PreviewCondition = PreviewCondition.CURRENT,
         interactive: Boolean = true
     ): RemoteViews {
+        var clockCap = Float.MAX_VALUE
+        var tempCap = Float.MAX_VALUE
+        try {
+            val density = ctx.resources.displayMetrics.density
+            val wPx = (widthDp * density).toInt()
+            val hPx = (heightDp * density).toInt()
+            for (pass in 0 until 4) {
+                val probe = buildPass(ctx, kind, s, weather, widthDp, heightDp, 0, preview, interactive, clockCap, tempCap, true)
+                val root = probe.apply(ctx, android.widget.FrameLayout(ctx))
+                root.measure(
+                    View.MeasureSpec.makeMeasureSpec(wPx, View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(hPx, View.MeasureSpec.EXACTLY)
+                )
+                root.layout(0, 0, wPx, hPx)
+                val free = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+                val clock = root.findViewById<View>(R.id.clock) ?: break
+                val column = clock.parent as? View ?: break
+                val row = (if (kind == WidgetKind.SMALL) root else column.parent as? View) ?: break
+                val avail = (row.height - row.paddingTop - row.paddingBottom).toFloat()
+                // colonne de gauche : heure (+ podometre en 4x3, + date en 4x1)
+                var needed = 0f
+                (column as? android.view.ViewGroup)?.let { g ->
+                    for (k in 0 until g.childCount) {
+                        val c = g.getChildAt(k)
+                        if (c.visibility == View.GONE) continue
+                        c.measure(free, free)
+                        val lp = c.layoutParams as? android.view.ViewGroup.MarginLayoutParams
+                        needed += c.measuredHeight + (lp?.topMargin ?: 0) + (lp?.bottomMargin ?: 0)
+                    }
+                }
+                val overClock = (needed - avail) / density
+                // bloc meteo a droite
+                var overTemp = 0f
+                root.findViewById<View>(R.id.weather_area)?.let { wa ->
+                    wa.measure(free, free)
+                    overTemp = (wa.measuredHeight - avail) / density
+                }
+                if (overClock <= 0.5f && overTemp <= 0.5f) break
+                if (overClock > 0.5f) clockCap = (lastClock - overClock / 1.15f - 1f).coerceAtLeast(14f)
+                if (overTemp > 0.5f) tempCap = (lastTemp - overTemp / 1.15f - 1f).coerceAtLeast(14f)
+            }
+        } catch (t: Throwable) {
+            android.util.Log.w("Horizon", "Mesure hors ecran impossible, tailles estimees", t)
+        }
+        return buildPass(ctx, kind, s, weather, widthDp, heightDp, widgetId, preview, interactive, clockCap, tempCap, false)
+    }
+
+    private fun buildPass(
+        ctx: Context,
+        kind: WidgetKind,
+        s: Settings,
+        weather: Weather?,
+        widthDp: Int,
+        heightDp: Int,
+        widgetId: Int,
+        preview: PreviewCondition,
+        interactive: Boolean,
+        clockCap: Float,
+        tempCap: Float,
+        probe: Boolean
+    ): RemoteViews {
         val rv = RemoteViews(ctx.packageName, kind.layout)
         val forecastOn = s.forecastMode != ForecastMode.HIDDEN && when (kind) {
             WidgetKind.LARGE -> true
@@ -67,9 +137,9 @@ object WidgetRenderer {
             WidgetKind.SMALL -> false
         }
         val scene = BackgroundRenderer.resolve(ctx, s, weather, preview)
-        val frames = if (s.animate) (0..2).mapNotNull { BackgroundRenderer.renderFx(ctx, scene, s, widthDp, heightDp, it) } else emptyList()
+        val frames = if (s.animate && !probe) (0..2).mapNotNull { BackgroundRenderer.renderFx(ctx, scene, s, widthDp, heightDp, it) } else emptyList()
         val animated = frames.size == 3
-        rv.setImageViewBitmap(R.id.bg, BackgroundRenderer.render(ctx, scene, s, widthDp, heightDp, animated))
+        if (!probe) rv.setImageViewBitmap(R.id.bg, BackgroundRenderer.render(ctx, scene, s, widthDp, heightDp, animated))
         vis(rv, R.id.fx, animated)
         if (animated) listOf(R.id.fx0, R.id.fx1, R.id.fx2).forEachIndexed { i, id -> rv.setImageViewBitmap(id, frames[i]) }
 
@@ -97,9 +167,11 @@ object WidgetRenderer {
         val chars = if (s.showSeconds) 4.0f else 2.75f
         val clockByHeight = clockColumnH / 1.2f
         val clockByWidth = widthDp * 0.52f / chars
-        val clockSize = minOf(s.clockSize * f[0] * (if (s.showSeconds) 0.78f else 1f), clockByHeight, clockByWidth).coerceAtLeast(18f)
+        val clockSize = minOf(s.clockSize * f[0] * (if (s.showSeconds) 0.78f else 1f), clockByHeight, clockByWidth, clockCap).coerceAtLeast(14f)
+        lastClock = clockSize
         val tempExtra = (if (s.showMinMax) 17f else 0f) + (if (kind == WidgetKind.LARGE && s.showCondition) 15f else 0f)
-        val tempSize = minOf(s.tempSize * f[3], (mainH - (if (kind == WidgetKind.SMALL) 14f else tempExtra)) / 1.2f, widthDp * 0.2f).coerceAtLeast(16f)
+        val tempSize = minOf(s.tempSize * f[3], (mainH - (if (kind == WidgetKind.SMALL) 14f else tempExtra)) / 1.2f, widthDp * 0.2f, tempCap).coerceAtLeast(14f)
+        lastTemp = tempSize
         sp(rv, R.id.clock, clockSize)
         sp(rv, R.id.date, s.dateSize * f[1])
         sp(rv, R.id.location, s.citySize * f[2])
