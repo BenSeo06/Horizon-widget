@@ -143,6 +143,18 @@ class ActionReceiver : BroadcastReceiver() {
     }
 }
 
+/** Apres une mise a jour de l'appli : redessine les widgets et relance les taches. */
+class PackageReplacedReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action != Intent.ACTION_MY_PACKAGE_REPLACED) return
+        WidgetUpdater.updateAll(context)
+        WidgetUpdater.schedule(context, replace = true)
+        fr.purestudio.horizon.data.Updater.cleanup(context)
+        fr.purestudio.horizon.data.Updater.schedule(context, SettingsStore.load(context).autoUpdate)
+        WidgetUpdater.refreshNow(context)
+    }
+}
+
 /** Activite invisible : lance l'actualisation puis ouvre l'application Meteo. */
 class TapActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {

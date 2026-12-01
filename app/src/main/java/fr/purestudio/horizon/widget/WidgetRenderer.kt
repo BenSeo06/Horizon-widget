@@ -76,7 +76,7 @@ object WidgetRenderer {
         // ---------- Tailles ----------
         val f = when (kind) {
             WidgetKind.SMALL -> floatArrayOf(0.7f, 0.8f, 0.8f, 0.68f)
-            WidgetKind.MEDIUM -> if (forecastOn) floatArrayOf(0.8f, 0.93f, 0.93f, 0.78f) else floatArrayOf(0.9f, 0.93f, 0.93f, 0.86f)
+            WidgetKind.MEDIUM -> if (forecastOn) floatArrayOf(0.76f, 0.9f, 0.9f, 0.74f) else floatArrayOf(0.9f, 0.93f, 0.93f, 0.86f)
             WidgetKind.LARGE -> floatArrayOf(1f, 1f, 1f, 1f)
         }
         val clockSize = s.clockSize * f[0] * (if (s.showSeconds) 0.78f else 1f)
@@ -155,8 +155,8 @@ object WidgetRenderer {
             rv.setTextViewText(R.id.details, if (forced) "Ressenti 10° · Vent 12 km/h · Hum. 70 %" else "")
         }
         vis(rv, R.id.minmax, s.showMinMax)
-        vis(rv, R.id.condition, s.showCondition)
-        vis(rv, R.id.details, s.showDetails)
+        vis(rv, R.id.condition, s.showCondition && !(kind == WidgetKind.MEDIUM && forecastOn))
+        vis(rv, R.id.details, s.showDetails && kind == WidgetKind.LARGE)
 
         // ---------- Podometre ----------
         val steps = Repository.stepsToday(ctx)

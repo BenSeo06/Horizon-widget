@@ -64,7 +64,7 @@ enum class ForecastMode(val label: String) {
 
 enum class MediumBottom(val label: String) {
     FORECAST("Prévisions (heure par heure ou 7 jours)"),
-    STEPS("Podomètre + ressenti / vent / humidité")
+    STEPS("Podomètre")
 }
 
 enum class WeatherSource(val label: String, val model: String?) {

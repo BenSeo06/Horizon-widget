@@ -256,6 +256,7 @@ fun SettingsScreen(initialKind: WidgetKind, resumeTick: MutableIntState, onAppli
 
     LaunchedEffect(Unit) {
         WidgetUpdater.schedule(ctx, replace = false)
+        WidgetUpdater.updateAll(ctx)
         Updater.schedule(ctx, saved.autoUpdate)
         Updater.cleanup(ctx)
         if (draft.locationMode == LocationMode.GPS && !Repository.hasLocationPermission(ctx)) {
@@ -377,7 +378,7 @@ fun SettingsScreen(initialKind: WidgetKind, resumeTick: MutableIntState, onAppli
                     SwitchRow("Afficher la date", draft.showDate) { draft = draft.copy(showDate = it) }
                     SwitchRow("Afficher min / max du jour", draft.showMinMax) { draft = draft.copy(showMinMax = it) }
                     SwitchRow("Afficher la condition (Ensoleillé…)", draft.showCondition, "Widgets 4×2 et 4×3") { draft = draft.copy(showCondition = it) }
-                    SwitchRow("Afficher ressenti · vent · humidité", draft.showDetails, "Widgets 4×2 et 4×3") { draft = draft.copy(showDetails = it) }
+                    SwitchRow("Afficher ressenti · vent · humidité", draft.showDetails, "Widget 4×3 uniquement") { draft = draft.copy(showDetails = it) }
                 }
             }
 
