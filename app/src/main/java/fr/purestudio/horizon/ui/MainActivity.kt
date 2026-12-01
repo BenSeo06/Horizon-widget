@@ -570,7 +570,6 @@ fun SettingsScreen(initialKind: WidgetKind, resumeTick: MutableIntState, openDet
                                 SliderRow("Nom de la ville", draft.citySize, 10f..24f, 1f) { draft = draft.copy(citySize = it) }
                                 SliderRow("Température", draft.tempSize, 20f..72f, 1f) { draft = draft.copy(tempSize = it) }
                                 SliderRow("Prévisions", draft.forecastSize, 10f..22f, 1f) { draft = draft.copy(forecastSize = it) }
-                                SliderRow("Podomètre", draft.stepsSize, 10f..22f, 1f) { draft = draft.copy(stepsSize = it) }
                                 TonalButton("Tailles par défaut", Modifier) {
                                     val d = Settings()
                                     draft = draft.copy(
@@ -765,7 +764,6 @@ fun SettingsScreen(initialKind: WidgetKind, resumeTick: MutableIntState, openDet
                                     }
                                 }
                             }
-                            SliderRow("Taille", draft.stepsSize, 10f..22f, 1f) { draft = draft.copy(stepsSize = it) }
                             TonalButton("Remettre le compteur à 0", Modifier) {
                                 Repository.resetSteps(ctx)
                                 WidgetUpdater.updateAll(ctx)

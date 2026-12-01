@@ -215,7 +215,7 @@ object SettingsStore {
             citySize = p.getFloat("citySize", d.citySize),
             tempSize = p.getFloat("tempSize", d.tempSize),
             forecastSize = p.getFloat("forecastSize", d.forecastSize),
-            stepsSize = p.getFloat("stepsSize", d.stepsSize),
+            stepsSize = d.stepsSize, // taille fixe : le reglage a ete retire
             hourFormat = p.enumOf("hourFormat", d.hourFormat),
             showSeconds = p.getBoolean("showSeconds", d.showSeconds),
             dateFormat = p.enumOf("dateFormat", d.dateFormat),
