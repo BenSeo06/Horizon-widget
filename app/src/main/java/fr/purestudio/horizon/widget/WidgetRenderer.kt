@@ -16,6 +16,7 @@ import fr.purestudio.horizon.R
 import fr.purestudio.horizon.data.ClockTap
 import fr.purestudio.horizon.data.ForecastMode
 import fr.purestudio.horizon.data.HourFormat
+import fr.purestudio.horizon.data.MediumBottom
 import fr.purestudio.horizon.data.PreviewCondition
 import fr.purestudio.horizon.data.Repository
 import fr.purestudio.horizon.data.Settings
@@ -61,6 +62,11 @@ object WidgetRenderer {
         interactive: Boolean = true
     ): RemoteViews {
         val rv = RemoteViews(ctx.packageName, kind.layout)
+        val forecastOn = s.forecastMode != ForecastMode.HIDDEN && when (kind) {
+            WidgetKind.LARGE -> true
+            WidgetKind.MEDIUM -> s.mediumBottom == MediumBottom.FORECAST
+            WidgetKind.SMALL -> false
+        }
         val scene = BackgroundRenderer.resolve(ctx, s, weather, preview)
         rv.setImageViewBitmap(R.id.bg, BackgroundRenderer.render(ctx, scene, s, widthDp, heightDp))
 
@@ -70,7 +76,7 @@ object WidgetRenderer {
         // ---------- Tailles ----------
         val f = when (kind) {
             WidgetKind.SMALL -> floatArrayOf(0.7f, 0.8f, 0.8f, 0.68f)
-            WidgetKind.MEDIUM -> floatArrayOf(0.9f, 0.93f, 0.93f, 0.86f)
+            WidgetKind.MEDIUM -> if (forecastOn) floatArrayOf(0.8f, 0.93f, 0.93f, 0.78f) else floatArrayOf(0.9f, 0.93f, 0.93f, 0.86f)
             WidgetKind.LARGE -> floatArrayOf(1f, 1f, 1f, 1f)
         }
         val clockSize = s.clockSize * f[0] * (if (s.showSeconds) 0.78f else 1f)
@@ -86,8 +92,7 @@ object WidgetRenderer {
             R.id.clock, R.id.date, R.id.location, R.id.temp, R.id.minmax, R.id.condition,
             R.id.details, R.id.steps, R.id.settings_btn
         ).forEach { rv.setTextColor(it, primary) }
-        rv.setInt(R.id.ic_cal, "setColorFilter", primary)
-        rv.setInt(R.id.ic_pin, "setColorFilter", primary)
+        val emojis = IconKit.parse(s.customEmojis)
         rv.setInt(R.id.steps, "setBackgroundResource", if (lightPills) R.drawable.pill_light else R.drawable.pill_dark)
 
         // ---------- Heure & date ----------
@@ -104,8 +109,10 @@ object WidgetRenderer {
 
         vis(rv, R.id.date, s.showDate)
         vis(rv, R.id.ic_cal, s.showDate && kind != WidgetKind.SMALL)
+        if (s.showDate && kind != WidgetKind.SMALL) IconKit.applySmall(ctx, rv, R.id.ic_cal, s.dateIcon, R.drawable.ic_calendar, primary, 16)
         vis(rv, R.id.location, s.showCity)
         vis(rv, R.id.ic_pin, s.showCity)
+        if (s.showCity) IconKit.applySmall(ctx, rv, R.id.ic_pin, s.pinIcon, R.drawable.ic_pin, primary, 15)
         rv.setTextViewText(R.id.location, Repository.locationName(ctx, s))
         vis(rv, R.id.settings_btn, s.showSettingsShortcut)
 
@@ -121,8 +128,12 @@ object WidgetRenderer {
             weather != null -> weather.currentCode()
             else -> -1
         }
-        if (code >= 0) rv.setImageViewResource(R.id.w_icon, WeatherCodes.icon(code, isDay))
-        else rv.setImageViewResource(R.id.w_icon, if (isDay) R.drawable.ic_w_partly_day else R.drawable.ic_w_partly_night)
+        val iconDp = when (kind) {
+            WidgetKind.SMALL -> 38
+            WidgetKind.MEDIUM -> 36
+            WidgetKind.LARGE -> 48
+        }
+        IconKit.applyWeather(ctx, rv, R.id.w_icon, if (code >= 0) code else 2, isDay, s, primary, iconDp, emojis)
 
         if (weather != null) {
             rv.setTextViewText(R.id.temp, Units.temp(weather.temp, s.tempUnit))
@@ -152,14 +163,12 @@ object WidgetRenderer {
         vis(rv, R.id.steps, s.showSteps && (steps != null || !interactive))
         val nf = NumberFormat.getIntegerInstance(Locale.FRANCE)
         val stepsValue = steps ?: 0
-        val stepsText = if (s.showStepsGoal) "${s.stepsIcon} ${nf.format(stepsValue)} / ${nf.format(s.stepsGoal)}"
-        else "${s.stepsIcon} ${nf.format(stepsValue)} pas"
-        rv.setTextViewText(R.id.steps, stepsText)
+        rv.setTextViewText(R.id.steps, "${s.stepsIcon} ${nf.format(stepsValue)} pas".trim())
 
         // ---------- Previsions ----------
-        val showForecast = kind == WidgetKind.LARGE && s.forecastMode != ForecastMode.HIDDEN
-        vis(rv, R.id.forecast, showForecast)
-        if (showForecast) fillForecast(rv, s, weather, primary, lightPills, preview)
+        vis(rv, R.id.forecast, forecastOn)
+        vis(rv, R.id.extra_row, kind == WidgetKind.MEDIUM && !forecastOn)
+        if (forecastOn) fillForecast(ctx, rv, s, weather, primary, lightPills, preview, if (kind == WidgetKind.MEDIUM) 0.82f else 1f, emojis)
 
         // ---------- Actions ----------
         if (interactive) bindActions(ctx, rv, s, widgetId)
@@ -167,17 +176,20 @@ object WidgetRenderer {
     }
 
     private fun fillForecast(
-        rv: RemoteViews, s: Settings, weather: Weather?, color: Int, light: Boolean, preview: PreviewCondition
+        ctx: Context,
+        rv: RemoteViews, s: Settings, weather: Weather?, color: Int, light: Boolean, preview: PreviewCondition, scale: Float,
+        emojis: Map<String, String>
     ) {
         val count = s.forecastCount.coerceIn(2, 7)
-        val labelSize = (s.forecastSize - 2f).coerceAtLeast(9f)
-        val tempSize = s.forecastSize + 1f
-        val items: List<Triple<String, Int, CharSequence>> = when {
+        val labelSize = ((s.forecastSize - 2f) * scale).coerceAtLeast(9f)
+        val tempSize = (s.forecastSize + 1f) * scale
+        val iconDp = if (scale < 1f) 20 else 26
+        val items: List<Triple<String, Pair<Int, Boolean>, CharSequence>> = when {
             weather == null -> List(count) { i ->
                 val h = (java.time.LocalTime.now().hour + i + 1) % 24
                 val night = h !in 8..18
                 val c = if (preview != PreviewCondition.CURRENT) WeatherCodes.codeFor(preview) else 0
-                Triple(String.format(Locale.FRANCE, "%02dh", h), WeatherCodes.icon(c, !night), "--°" as CharSequence)
+                Triple(String.format(Locale.FRANCE, "%02dh", h), Pair(c, !night), "--°" as CharSequence)
             }
             s.forecastMode == ForecastMode.DAILY -> weather.nextDays(count).map { d ->
                 val name = d.date.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.FRANCE)
@@ -187,10 +199,10 @@ object WidgetRenderer {
                 val span = SpannableString("$max $min")
                 span.setSpan(RelativeSizeSpan(0.72f), max.length + 1, span.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
                 span.setSpan(ForegroundColorSpan(withAlpha(color, 170)), max.length + 1, span.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-                Triple(name, WeatherCodes.icon(d.code, true), span as CharSequence)
+                Triple(name, Pair(d.code, true), span as CharSequence)
             }
             else -> weather.nextHours(count).map { h ->
-                Triple(h.time.format(DateTimeFormatter.ofPattern("HH'h'")), WeatherCodes.icon(h.code, h.isDay), Units.temp(h.temp, s.tempUnit) as CharSequence)
+                Triple(h.time.format(DateTimeFormatter.ofPattern("HH'h'")), Pair(h.code, h.isDay), Units.temp(h.temp, s.tempUnit) as CharSequence)
             }
         }
         CELLS.forEachIndexed { i, ids ->
@@ -207,7 +219,7 @@ object WidgetRenderer {
             }
             rv.setInt(ids[0], "setBackgroundResource", bg)
             rv.setTextViewText(ids[1], item.first)
-            rv.setImageViewResource(ids[2], item.second)
+            IconKit.applyWeather(ctx, rv, ids[2], item.second.first, item.second.second, s, color, iconDp, emojis)
             rv.setTextViewText(ids[3], item.third)
             rv.setTextColor(ids[1], color)
             rv.setTextColor(ids[3], color)

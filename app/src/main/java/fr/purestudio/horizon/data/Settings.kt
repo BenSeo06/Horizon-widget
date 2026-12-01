@@ -62,12 +62,23 @@ enum class ForecastMode(val label: String) {
     HIDDEN("Masqué")
 }
 
+enum class MediumBottom(val label: String) {
+    FORECAST("Prévisions (heure par heure ou 7 jours)"),
+    STEPS("Podomètre + ressenti / vent / humidité")
+}
+
 enum class WeatherSource(val label: String, val model: String?) {
     AUTO("Automatique — Open-Meteo (meilleur modèle local)", null),
     METEO_FRANCE("Météo-France (AROME / ARPEGE via Open-Meteo)", "meteofrance_seamless"),
     ECMWF("ECMWF (modèle européen via Open-Meteo)", "ecmwf_ifs025"),
     ICON("DWD ICON (modèle allemand via Open-Meteo)", "icon_seamless"),
     GFS("NOAA GFS (modèle américain via Open-Meteo)", "gfs_seamless")
+}
+
+enum class IconStyle(val label: String) {
+    COLOR("Couleur (par défaut)"),
+    MONO("Monochrome (couleur du texte)"),
+    EMOJI("Émojis (personnalisables)")
 }
 
 enum class TempUnit(val label: String) { C("Celsius (°C)"), F("Fahrenheit (°F)") }
@@ -89,12 +100,18 @@ data class Settings(
     // Podometre
     val showSteps: Boolean = true,
     val stepsIcon: String = "👣",
-    val stepsGoal: Int = 8000,
-    val showStepsGoal: Boolean = false,
+    // Icones
+    val iconStyle: IconStyle = IconStyle.COLOR,
+    val customEmojis: String = "",
+    val dateIcon: String = "",
+    val pinIcon: String = "",
+    // Mises a jour
+    val autoUpdate: Boolean = true,
     // Previsions
     val forecastMode: ForecastMode = ForecastMode.HOURLY,
     val forecastCount: Int = 7,
     val highlightFirst: Boolean = true,
+    val mediumBottom: MediumBottom = MediumBottom.FORECAST,
     // Couleur du texte
     val autoTextColor: Boolean = true,
     val textColor: Int = 0xFFFFFFFF.toInt(),
@@ -155,11 +172,15 @@ object SettingsStore {
             showSettingsShortcut = p.getBoolean("showSettingsShortcut", d.showSettingsShortcut),
             showSteps = p.getBoolean("showSteps", d.showSteps),
             stepsIcon = p.getString("stepsIcon", d.stepsIcon) ?: d.stepsIcon,
-            stepsGoal = p.getInt("stepsGoal", d.stepsGoal),
-            showStepsGoal = p.getBoolean("showStepsGoal", d.showStepsGoal),
+            iconStyle = p.enumOf("iconStyle", d.iconStyle),
+            customEmojis = p.getString("customEmojis", "") ?: "",
+            dateIcon = p.getString("dateIcon", "") ?: "",
+            pinIcon = p.getString("pinIcon", "") ?: "",
+            autoUpdate = p.getBoolean("autoUpdate", d.autoUpdate),
             forecastMode = p.enumOf("forecastMode", d.forecastMode),
             forecastCount = p.getInt("forecastCount", d.forecastCount),
             highlightFirst = p.getBoolean("highlightFirst", d.highlightFirst),
+            mediumBottom = p.enumOf("mediumBottom", d.mediumBottom),
             autoTextColor = p.getBoolean("autoTextColor", d.autoTextColor),
             textColor = p.getInt("textColor", d.textColor),
             dateSize = p.getFloat("dateSize", d.dateSize),
@@ -199,11 +220,15 @@ object SettingsStore {
             .putBoolean("showSettingsShortcut", s.showSettingsShortcut)
             .putBoolean("showSteps", s.showSteps)
             .putString("stepsIcon", s.stepsIcon)
-            .putInt("stepsGoal", s.stepsGoal)
-            .putBoolean("showStepsGoal", s.showStepsGoal)
+            .putString("iconStyle", s.iconStyle.name)
+            .putString("customEmojis", s.customEmojis)
+            .putString("dateIcon", s.dateIcon)
+            .putString("pinIcon", s.pinIcon)
+            .putBoolean("autoUpdate", s.autoUpdate)
             .putString("forecastMode", s.forecastMode.name)
             .putInt("forecastCount", s.forecastCount)
             .putBoolean("highlightFirst", s.highlightFirst)
+            .putString("mediumBottom", s.mediumBottom.name)
             .putBoolean("autoTextColor", s.autoTextColor)
             .putInt("textColor", s.textColor)
             .putFloat("dateSize", s.dateSize)

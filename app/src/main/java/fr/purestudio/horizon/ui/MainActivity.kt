@@ -39,6 +39,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -50,6 +51,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -86,7 +88,11 @@ import fr.purestudio.horizon.data.ClockTap
 import fr.purestudio.horizon.data.DateFormat
 import fr.purestudio.horizon.data.ForecastMode
 import fr.purestudio.horizon.data.HourFormat
+import fr.purestudio.horizon.data.IconStyle
+import fr.purestudio.horizon.data.Updater
+import fr.purestudio.horizon.widget.IconKit
 import fr.purestudio.horizon.data.LocationMode
+import fr.purestudio.horizon.data.MediumBottom
 import fr.purestudio.horizon.data.PreviewCondition
 import fr.purestudio.horizon.data.Repository
 import fr.purestudio.horizon.data.Settings
@@ -131,6 +137,8 @@ class MainActivity : ComponentActivity() {
             initialKind = WidgetUpdater.kindOf(info?.provider?.className) ?: WidgetKind.LARGE
         }
 
+        handleInstallIntent(intent)
+
         setContent {
             HorizonTheme {
                 SettingsScreen(
@@ -139,6 +147,17 @@ class MainActivity : ComponentActivity() {
                     onApplied = { if (configMode) finish() }
                 )
             }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        handleInstallIntent(intent)
+    }
+
+    private fun handleInstallIntent(intent: Intent?) {
+        if (intent?.getBooleanExtra(Updater.EXTRA_INSTALL, false) == true) {
+            Updater.readyApk(this)?.let { Updater.install(this, it) }
         }
     }
 
@@ -214,6 +233,7 @@ fun SettingsScreen(initialKind: WidgetKind, resumeTick: MutableIntState, onAppli
         saved = draft
         WidgetUpdater.updateAll(ctx)
         if (old.refreshMinutes != draft.refreshMinutes) WidgetUpdater.schedule(ctx, replace = true)
+        if (old.autoUpdate != draft.autoUpdate) Updater.schedule(ctx, draft.autoUpdate)
         val needRefresh = old.source != draft.source || old.locationMode != draft.locationMode ||
                 old.manualLat != draft.manualLat || old.manualLon != draft.manualLon
         if (needRefresh) doRefresh() else toast(ctx, "Widget mis à jour ✓")
@@ -225,6 +245,7 @@ fun SettingsScreen(initialKind: WidgetKind, resumeTick: MutableIntState, onAppli
         if (res.values.any { it }) doRefresh()
     }
     val bgLocLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { tick++ }
+    val notifLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
     val stepLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) scope.launch {
             Repository.updateSteps(ctx)
@@ -235,6 +256,8 @@ fun SettingsScreen(initialKind: WidgetKind, resumeTick: MutableIntState, onAppli
 
     LaunchedEffect(Unit) {
         WidgetUpdater.schedule(ctx, replace = false)
+        Updater.schedule(ctx, saved.autoUpdate)
+        Updater.cleanup(ctx)
         if (draft.locationMode == LocationMode.GPS && !Repository.hasLocationPermission(ctx)) {
             locLauncher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
         } else if (weather == null || System.currentTimeMillis() - Repository.lastSync(ctx) > 20 * 60_000L) {
@@ -408,16 +431,17 @@ fun SettingsScreen(initialKind: WidgetKind, resumeTick: MutableIntState, onAppli
                         )
                         TonalButton("Appliquer", Modifier) { if (custom.isNotBlank()) draft = draft.copy(stepsIcon = custom.trim()) }
                     }
-                    SwitchRow("Afficher l'objectif", draft.showStepsGoal, "Ex. : 4 200 / 8 000") { draft = draft.copy(showStepsGoal = it) }
-                    if (draft.showStepsGoal) {
-                        SliderRow("Objectif", draft.stepsGoal.toFloat(), 2000f..20000f, 500f, " pas") { draft = draft.copy(stepsGoal = it.toInt()) }
-                    }
                     TonalButton("Remettre à 0", Modifier) {
                         Repository.resetSteps(ctx)
                         WidgetUpdater.updateAll(ctx)
                         tick++
                     }
                 }
+            }
+
+            // ---------- Icones ----------
+            item {
+                IconsSection(draft) { draft = it }
             }
 
             // ---------- Actions au clic ----------
@@ -450,8 +474,10 @@ fun SettingsScreen(initialKind: WidgetKind, resumeTick: MutableIntState, onAppli
 
             // ---------- Previsions ----------
             item {
-                SectionCard("Zone des prévisions", "Visible sur le widget complet 4×3.") {
+                SectionCard("Zone des prévisions", "Widgets 4×2 et 4×3 · jusqu'à 7 heures ou 7 jours.") {
                     RadioGroup(ForecastMode.entries, draft.forecastMode, { it.label }) { draft = draft.copy(forecastMode = it) }
+                    Label("Bas du widget 4×2 :")
+                    RadioGroup(MediumBottom.entries, draft.mediumBottom, { it.label }) { draft = draft.copy(mediumBottom = it) }
                     if (draft.forecastMode != ForecastMode.HIDDEN) {
                         SliderRow(
                             if (draft.forecastMode == ForecastMode.HOURLY) "Nombre de créneaux d'1 h" else "Nombre de jours",
@@ -603,10 +629,23 @@ fun SettingsScreen(initialKind: WidgetKind, resumeTick: MutableIntState, onAppli
                         ctx.startActivity(Intent(SysSettings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${ctx.packageName}")))
                     }
                     Label("Version installée : v${BuildConfig.VERSION_NAME} (code ${BuildConfig.VERSION_CODE})")
+                    SwitchRow(
+                        "Mises à jour automatiques",
+                        draft.autoUpdate,
+                        "Téléchargées en Wi-Fi depuis GitHub, puis une notification propose l'installation"
+                    ) {
+                        draft = draft.copy(autoUpdate = it)
+                        if (it && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    }
+                    val ready = remember(resumed, tick) { Updater.readyApk(ctx) }
+                    if (ready != null) {
+                        Hint("Une mise à jour est déjà téléchargée.", Color(0xFF16A34A))
+                        TonalButton("Installer la mise à jour") { Updater.install(ctx, ready) }
+                    }
                     TonalButton(if (checking) "Vérification…" else "Vérifier les mises à jour (GitHub)", enabled = !checking) {
                         checking = true
                         scope.launch {
-                            val info = Repository.checkUpdate(BuildConfig.GITHUB_REPO)
+                            val info = Updater.check()
                             checking = false
                             when {
                                 info == null -> toast(ctx, "Impossible de joindre GitHub")
@@ -634,17 +673,34 @@ fun SettingsScreen(initialKind: WidgetKind, resumeTick: MutableIntState, onAppli
     }
 
     update?.let { info ->
+        var progress by remember { mutableStateOf<Float?>(null) }
         AlertDialog(
-            onDismissRequest = { update = null },
+            onDismissRequest = { if (progress == null) update = null },
             title = { Text("Mise à jour disponible") },
-            text = { Text("La version ${info.versionName} est disponible (vous avez la ${BuildConfig.VERSION_NAME}).") },
-            confirmButton = {
-                TextButton(onClick = {
-                    ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(info.apkUrl ?: info.pageUrl)))
-                    update = null
-                }) { Text("Télécharger") }
+            text = {
+                Column {
+                    Text("La version ${info.versionName} est disponible (vous avez la ${BuildConfig.VERSION_NAME}).")
+                    progress?.let {
+                        Spacer(Modifier.height(14.dp))
+                        LinearProgressIndicator(progress = { it }, modifier = Modifier.fillMaxWidth())
+                        Spacer(Modifier.height(6.dp))
+                        Hint("Téléchargement… ${(it * 100).toInt()} %")
+                    }
+                }
             },
-            dismissButton = { TextButton(onClick = { update = null }) { Text("Plus tard") } }
+            confirmButton = {
+                TextButton(enabled = progress == null, onClick = {
+                    progress = 0f
+                    scope.launch {
+                        val apk = Updater.download(ctx, info) { p -> scope.launch { progress = p } }
+                        progress = null
+                        update = null
+                        if (apk != null) Updater.install(ctx, apk)
+                        else ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(info.pageUrl)))
+                    }
+                }) { Text("Télécharger et installer") }
+            },
+            dismissButton = { TextButton(enabled = progress == null, onClick = { update = null }) { Text("Plus tard") } }
         )
     }
 }
@@ -807,4 +863,57 @@ private fun AppPickerDialog(title: String, onDismiss: () -> Unit, onPick: (Strin
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text("Fermer") } }
     )
+}
+
+@Composable
+private fun IconsSection(draft: Settings, onChange: (Settings) -> Unit) {
+    val emojis = remember(draft.customEmojis) { IconKit.parse(draft.customEmojis) }
+    SectionCard("Icônes", "Style des icônes météo et icônes de la date / de la ville.") {
+        Label("Icônes météo :")
+        RadioGroup(IconStyle.entries, draft.iconStyle, { it.label }) { onChange(draft.copy(iconStyle = it)) }
+        if (draft.iconStyle == IconStyle.EMOJI) {
+            Label("Un émoji par condition :")
+            IconKit.KEYS.forEach { (key, name) ->
+                var value by remember(key, draft.customEmojis) { mutableStateOf(emojis[key] ?: "") }
+                Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(name, fontSize = 15.sp, modifier = Modifier.weight(1f))
+                    OutlinedTextField(
+                        value = value,
+                        onValueChange = { v ->
+                            value = v.take(4)
+                            if (value.isNotBlank()) onChange(draft.copy(customEmojis = IconKit.serialize(emojis + (key to value.trim()))))
+                        },
+                        singleLine = true,
+                        modifier = Modifier.width(96.dp),
+                        shape = RoundedCornerShape(14.dp),
+                        textStyle = androidx.compose.ui.text.TextStyle(fontSize = 20.sp)
+                    )
+                }
+            }
+            TonalButton("Revenir aux émojis par défaut", Modifier) { onChange(draft.copy(customEmojis = "")) }
+        }
+        SmallIconPicker("Icône de la date", draft.dateIcon, listOf("📅", "🗓️", "📆", "⏰")) { onChange(draft.copy(dateIcon = it)) }
+        SmallIconPicker("Icône de la ville", draft.pinIcon, listOf("📍", "🏠", "🌍", "🏙️")) { onChange(draft.copy(pinIcon = it)) }
+    }
+}
+
+@Composable
+private fun SmallIconPicker(title: String, value: String, suggestions: List<String>, onPick: (String) -> Unit) {
+    var custom by remember(value) { mutableStateOf(if (value == IconKit.HIDDEN) "" else value) }
+    Label("$title :")
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        FilterChip(selected = value.isBlank(), onClick = { onPick("") }, label = { Text("Par défaut") })
+        FilterChip(selected = value == IconKit.HIDDEN, onClick = { onPick(IconKit.HIDDEN) }, label = { Text("Aucune") })
+        suggestions.forEach { e ->
+            FilterChip(selected = value == e, onClick = { onPick(e) }, label = { Text(e, fontSize = 18.sp) })
+        }
+    }
+    ButtonRow {
+        OutlinedTextField(
+            value = custom, onValueChange = { custom = it.take(4) }, singleLine = true,
+            modifier = Modifier.weight(1f), shape = RoundedCornerShape(16.dp),
+            placeholder = { Text("Votre émoji") }
+        )
+        TonalButton("Appliquer", Modifier) { if (custom.isNotBlank()) onPick(custom.trim()) }
+    }
 }

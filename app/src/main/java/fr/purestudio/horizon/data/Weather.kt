@@ -176,16 +176,32 @@ object WeatherCodes {
         else -> Sky.CLOUDY
     }
 
-    fun icon(code: Int, isDay: Boolean): Int = when (sky(code)) {
-        Sky.CLEAR -> if (isDay) R.drawable.ic_w_sun else R.drawable.ic_w_moon
-        Sky.PARTLY -> if (isDay) R.drawable.ic_w_partly_day else R.drawable.ic_w_partly_night
-        Sky.CLOUDY -> R.drawable.ic_w_cloud
-        Sky.FOG -> R.drawable.ic_w_fog
-        Sky.DRIZZLE -> R.drawable.ic_w_drizzle
-        Sky.RAIN -> R.drawable.ic_w_rain
-        Sky.SNOW -> R.drawable.ic_w_snow
-        Sky.STORM -> R.drawable.ic_w_storm
+    /** Cle d'icone, utilisee pour les icones vectorielles comme pour les emojis personnalises. */
+    fun key(code: Int, isDay: Boolean): String = when (sky(code)) {
+        Sky.CLEAR -> if (isDay) "sun" else "moon"
+        Sky.PARTLY -> if (isDay) "partly_day" else "partly_night"
+        Sky.CLOUDY -> "cloud"
+        Sky.FOG -> "fog"
+        Sky.DRIZZLE -> "drizzle"
+        Sky.RAIN -> "rain"
+        Sky.SNOW -> "snow"
+        Sky.STORM -> "storm"
     }
+
+    fun iconForKey(key: String): Int = when (key) {
+        "sun" -> R.drawable.ic_w_sun
+        "moon" -> R.drawable.ic_w_moon
+        "partly_day" -> R.drawable.ic_w_partly_day
+        "partly_night" -> R.drawable.ic_w_partly_night
+        "fog" -> R.drawable.ic_w_fog
+        "drizzle" -> R.drawable.ic_w_drizzle
+        "rain" -> R.drawable.ic_w_rain
+        "snow" -> R.drawable.ic_w_snow
+        "storm" -> R.drawable.ic_w_storm
+        else -> R.drawable.ic_w_cloud
+    }
+
+    fun icon(code: Int, isDay: Boolean): Int = iconForKey(key(code, isDay))
 
     fun label(code: Int, isDay: Boolean): String = when (code) {
         0 -> if (isDay) "Ensoleillé" else "Nuit claire"

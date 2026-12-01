@@ -7,6 +7,9 @@ Widget d'écran d'accueil élégant : heure, date, ville, météo en temps réel
 - Météo **sans clé API** via Open-Meteo (Auto, Météo-France AROME/ARPEGE, ECMWF, DWD ICON, NOAA GFS)
 - Podomètre matériel, **sans Google Play Services**
 - Écran de réglages avec aperçu en direct et bouton « Appliquer au widget »
+- Prévisions heure par heure ou 7 jours en 4×2 et 4×3
+- Icônes personnalisables (couleur, monochrome ou émojis au choix)
+- Mises à jour automatiques : téléchargement en Wi-Fi depuis les Releases puis notification d’installation
 
 ## Télécharger l'APK
 
