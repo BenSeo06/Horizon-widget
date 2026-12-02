@@ -290,18 +290,23 @@ object Repository {
     suspend fun updateSteps(ctx: Context) {
         if (!hasStepSensor(ctx) || !hasStepPermission(ctx)) return
         val counter = readStepCounter(ctx)?.toLong() ?: return
+        applyCounter(ctx, counter)
+    }
+
+    /** Integre une lecture du capteur (total depuis le demarrage du telephone) et retourne les pas du jour. */
+    @Synchronized
+    fun applyCounter(ctx: Context, counter: Long): Int {
         val p = cache(ctx)
         val today = LocalDate.now().toString()
         val day = p.getString("steps_day", null)
         val last = p.getLong("steps_last_counter", -1L)
-        var steps = p.getInt("steps_today", 0)
         val lastTime = p.getLong("steps_time", 0L)
         val now = System.currentTimeMillis()
         // pas faits depuis la derniere lecture (le compteur repart de 0 au redemarrage du telephone)
         val delta = (if (counter >= last) counter - last else counter).coerceIn(0L, 60_000L).toInt()
-        steps = when {
+        val steps = when {
             last < 0 -> 0 // toute premiere lecture : on part de zero
-            day == today -> steps + delta
+            day == today -> p.getInt("steps_today", 0) + delta
             // nouveau jour : les pas faits depuis la derniere lecture de la veille comptent pour aujourd'hui,
             // sauf si cette lecture est trop ancienne pour savoir a quel jour ils appartiennent
             now - lastTime < 8 * 3600_000L -> delta
@@ -314,6 +319,7 @@ object Repository {
             .putInt("steps_today", steps)
             .apply()
         saveHistory(ctx, today, steps)
+        return steps
     }
 
     private fun saveHistory(ctx: Context, day: String, steps: Int) {

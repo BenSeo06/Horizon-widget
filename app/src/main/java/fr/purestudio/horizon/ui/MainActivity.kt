@@ -292,6 +292,7 @@ fun SettingsScreen(initialKind: WidgetKind, resumeTick: MutableIntState, openDet
         WidgetUpdater.updateAll(ctx)
         if (old.refreshMinutes != draft.refreshMinutes) WidgetUpdater.schedule(ctx, replace = true)
         if (old.autoUpdate != draft.autoUpdate) Updater.schedule(ctx, draft.autoUpdate)
+        fr.purestudio.horizon.widget.StepService.sync(ctx, draft)
         val needRefresh = old.source != draft.source || old.locationMode != draft.locationMode ||
                 old.manualLat != draft.manualLat || old.manualLon != draft.manualLon
         if (needRefresh) doRefresh() else toast(ctx, "Widget mis à jour")
@@ -317,6 +318,7 @@ fun SettingsScreen(initialKind: WidgetKind, resumeTick: MutableIntState, openDet
         WidgetUpdater.updateAll(ctx)
         Updater.schedule(ctx, saved.autoUpdate)
         Updater.cleanup(ctx)
+        fr.purestudio.horizon.widget.StepService.sync(ctx, saved)
         if (draft.locationMode == LocationMode.GPS && !Repository.hasLocationPermission(ctx)) {
             locLauncher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
         } else if (weather == null || System.currentTimeMillis() - Repository.lastSync(ctx) > 20 * 60_000L) {
@@ -743,6 +745,14 @@ fun SettingsScreen(initialKind: WidgetKind, resumeTick: MutableIntState, openDet
                                 )
                             }
                             if (hasSensor && hasPerm) {
+                                SwitchRow(
+                                    "Temps réel",
+                                    draft.stepsLive,
+                                    "Le compteur du widget avance à chaque pas. Affiche une notification permanente discrète et consomme un peu plus de batterie. Appuyez sur « Appliquer au widget » pour l'activer."
+                                ) {
+                                    draft = draft.copy(stepsLive = it)
+                                    if (it && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                }
                                 val lastRead = remember(tick, resumed) { Repository.stepsLastRead(ctx) }
                                 Hint(
                                     (if (lastRead > 0) "Dernière lecture du capteur à ${hhmm(lastRead)}. " else "") +

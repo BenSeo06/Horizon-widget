@@ -180,7 +180,8 @@ class ActionReceiver : BroadcastReceiver() {
 /** Apres une mise a jour de l'appli : redessine les widgets et relance les taches. */
 class PackageReplacedReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action != Intent.ACTION_MY_PACKAGE_REPLACED) return
+        if (intent.action != Intent.ACTION_MY_PACKAGE_REPLACED && intent.action != Intent.ACTION_BOOT_COMPLETED) return
+        StepService.sync(context)
         WidgetUpdater.updateAll(context)
         WidgetUpdater.schedule(context, replace = true)
         fr.purestudio.horizon.data.Updater.cleanup(context)
