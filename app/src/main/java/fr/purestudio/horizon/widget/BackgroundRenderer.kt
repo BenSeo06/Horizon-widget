@@ -90,19 +90,10 @@ object BackgroundRenderer {
             BgMode.LIGHT -> Scene(LIGHT, lightText = false)
             BgMode.AMOLED -> Scene(AMOLED)
             BgMode.GLASS -> Scene(GLASS)
-            BgMode.NIGHT -> Scene(NIGHT_CLEAR, stars = 60, mountains = true)
-            BgMode.SUNSET -> Scene(TWILIGHT, stars = 12, mountains = true, isDay = true)
             BgMode.ORANGE -> Scene(ORANGE)
             BgMode.MATERIAL_YOU -> Scene(materialYou(ctx), mountains = true)
             BgMode.DYNAMIC -> dynamicScene(w, preview)
-            BgMode.HOURS -> {
-                // meme ciel que l'heure reelle, sans decor ni meteo
-                val clearW = if (w == null) null else w.copy(code = 0, hours = w.hours.map { it.copy(code = 0) })
-                val clear = dynamicScene(clearW, PreviewCondition.CURRENT)
-                clear.copy(mountains = false, clouds = false, stars = clear.stars / 2)
-            }
-            BgMode.AURORA -> Scene(AURORA_SKY, stars = 45, mountains = true, aurora = true)
-            BgMode.HALO -> Scene(HALO_SKY, halo = true)
+            BgMode.NIGHT, BgMode.SUNSET, BgMode.HOURS, BgMode.AURORA, BgMode.HALO -> dynamicScene(w, preview)
         }
     }
 
@@ -331,7 +322,12 @@ object BackgroundRenderer {
             }
         }
 
-        if (scene.mountains) drawMountains(canvas, paint, bw.toFloat(), bh.toFloat(), scene.colors.last(), px)
+        if (scene.mountains) when (s.scenery) {
+            fr.purestudio.horizon.data.Scenery.MOUNTAINS -> drawMountains(canvas, paint, bw.toFloat(), bh.toFloat(), scene.colors.last(), px)
+            fr.purestudio.horizon.data.Scenery.SEA -> drawSea(canvas, paint, bw.toFloat(), bh.toFloat(), scene, px)
+            fr.purestudio.horizon.data.Scenery.CITY -> drawCity(canvas, paint, bw.toFloat(), bh.toFloat(), scene, px)
+            fr.purestudio.horizon.data.Scenery.NONE -> {}
+        }
 
         if (scene.fog) {
             for (i in 0 until 4) {
@@ -442,6 +438,83 @@ object BackgroundRenderer {
             canvas.drawRect(0f, 0f, bw.toFloat(), bh.toFloat(), paint)
         }
         paint.shader = null
+    }
+
+    /** Bord de mer : horizon, eau plus sombre que le ciel, reflet du soleil ou de la lune. */
+    private fun drawSea(canvas: Canvas, paint: Paint, w: Float, h: Float, scene: Scene, px: Float) {
+        val base = scene.colors.last()
+        val hy = h * 0.68f
+        paint.shader = LinearGradient(0f, hy, 0f, h, mix(base, Color.BLACK, 0.28f), mix(base, Color.BLACK, 0.62f), Shader.TileMode.CLAMP)
+        canvas.drawRect(0f, hy, w, h, paint)
+        paint.shader = null
+        // ligne d'horizon
+        paint.color = Color.argb(46, 255, 255, 255)
+        canvas.drawRect(0f, hy, w, hy + 1f * px, paint)
+        // reflet
+        val rx = w * (scene.sunPos?.first ?: 0.78f)
+        val rnd = Random(3)
+        val warm = scene.isDay
+        var y = hy + 4 * px
+        var k = 0
+        while (y < h) {
+            val t = (y - hy) / (h - hy)
+            val half = (10 + 46 * t) * px * (0.6f + rnd.nextFloat() * 0.6f)
+            paint.color = if (warm) Color.argb((70 * (1 - t * 0.6f)).toInt(), 255, 232, 170) else Color.argb((52 * (1 - t * 0.6f)).toInt(), 235, 240, 255)
+            canvas.drawRoundRect(RectF(rx - half, y, rx + half, y + 1.6f * px), px, px, paint)
+            y += (5 + k * 0.6f) * px
+            k++
+        }
+        // quelques vaguelettes
+        paint.color = Color.argb(22, 255, 255, 255)
+        repeat(9) {
+            val x = rnd.nextFloat() * w
+            val yy = hy + (0.15f + rnd.nextFloat() * 0.8f) * (h - hy)
+            val len = (14 + rnd.nextFloat() * 26) * px
+            canvas.drawRoundRect(RectF(x, yy, x + len, yy + 1.2f * px), px, px, paint)
+        }
+    }
+
+    /** Ville : deux plans d'immeubles, fenetres allumees la nuit. */
+    private fun drawCity(canvas: Canvas, paint: Paint, w: Float, h: Float, scene: Scene, px: Float) {
+        val base = scene.colors.last()
+        val rnd = Random(11)
+        // arriere-plan
+        paint.color = mix(base, Color.BLACK, 0.36f)
+        paint.alpha = 175
+        var x = -6 * px
+        while (x < w) {
+            val bw2 = (16 + rnd.nextFloat() * 26) * px
+            val bh2 = h * (0.16f + rnd.nextFloat() * 0.22f)
+            canvas.drawRect(x, h - bh2, x + bw2, h, paint)
+            x += bw2 + rnd.nextFloat() * 5 * px
+        }
+        // premier plan
+        x = -4 * px
+        while (x < w) {
+            val bw2 = (18 + rnd.nextFloat() * 30) * px
+            val bh2 = h * (0.08f + rnd.nextFloat() * 0.2f)
+            paint.color = mix(base, Color.BLACK, 0.64f)
+            paint.alpha = 235
+            canvas.drawRect(x, h - bh2, x + bw2, h, paint)
+            if (rnd.nextFloat() < 0.25f) canvas.drawRect(x + bw2 * 0.45f, h - bh2 - 7 * px, x + bw2 * 0.55f, h - bh2, paint)
+            if (!scene.isDay) {
+                val cell = 5 * px
+                var wy = h - bh2 + 4 * px
+                while (wy < h - 3 * px) {
+                    var wx = x + 3.5f * px
+                    while (wx < x + bw2 - 4 * px) {
+                        if (rnd.nextFloat() < 0.22f) {
+                            paint.color = Color.argb(150 + rnd.nextInt(70), 255, 214, 130)
+                            canvas.drawRect(wx, wy, wx + 2 * px, wy + 2.4f * px, paint)
+                        }
+                        wx += cell
+                    }
+                    wy += cell * 1.2f
+                }
+            }
+            x += bw2 + rnd.nextFloat() * 3 * px
+        }
+        paint.alpha = 255
     }
 
     private fun drawSparkle(canvas: Canvas, paint: Paint, x: Float, y: Float, r: Float, color: Int) {

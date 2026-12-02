@@ -492,7 +492,7 @@ fun SettingsScreen(initialKind: WidgetKind, resumeTick: MutableIntState, openDet
                         }
                         item {
                             SectionCard("Fond") {
-                                BgMode.entries.forEach { m ->
+                                listOf(BgMode.DYNAMIC, BgMode.DARK, BgMode.LIGHT, BgMode.AMOLED, BgMode.GLASS, BgMode.ORANGE, BgMode.MATERIAL_YOU).forEach { m ->
                                     val colors = BackgroundRenderer.swatch(ctx, m).map { Color(it) }
                                     Row(
                                         Modifier
@@ -516,6 +516,9 @@ fun SettingsScreen(initialKind: WidgetKind, resumeTick: MutableIntState, openDet
                                 if (draft.bgMode == BgMode.DYNAMIC) {
                                     Label("Tester une condition dans l'aperçu :")
                                     ChipRow(PreviewCondition.entries, previewCond, { it.label }) { previewCond = it }
+                                    Label("Décor :")
+                                    ChipRow(fr.purestudio.horizon.data.Scenery.entries, draft.scenery, { it.label }) { draft = draft.copy(scenery = it) }
+                                    Hint("Le ciel, les couleurs et les effets suivent toujours la météo réelle et l'heure du jour ou de la nuit.")
                                 }
                             }
                         }
@@ -982,7 +985,7 @@ private val THEMES: List<Pair<String, (Settings) -> Settings>> = listOf(
     "Transparent" to { s -> s.copy(bgMode = BgMode.DARK, opacity = 0, autoTextColor = true, iconStyle = IconStyle.COLOR) },
     "Pure" to { s -> s.copy(bgMode = BgMode.ORANGE, opacity = 100, autoTextColor = true, iconStyle = IconStyle.MONO) },
     "Material You" to { s -> s.copy(bgMode = BgMode.MATERIAL_YOU, opacity = 100, autoTextColor = true, iconStyle = IconStyle.COLOR) },
-    "Trait fin" to { s -> s.copy(bgMode = BgMode.NIGHT, opacity = 100, autoTextColor = true, iconStyle = IconStyle.LINE) }
+    "Trait fin" to { s -> s.copy(bgMode = BgMode.DYNAMIC, opacity = 100, autoTextColor = true, iconStyle = IconStyle.LINE) }
 )
 
 private fun contentSummary(s: Settings): String {

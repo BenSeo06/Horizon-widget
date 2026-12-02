@@ -4,7 +4,7 @@ import android.content.Context
 import android.content.SharedPreferences
 
 enum class BgMode(val label: String) {
-    DYNAMIC("Météo dynamique (soleil, nuages, pluie, neige, orage)"),
+    DYNAMIC("Ciel réel (suit la météo et l'heure)"),
     DARK("Fond sombre uni"),
     LIGHT("Fond clair uni"),
     AMOLED("Noir AMOLED"),
@@ -16,6 +16,13 @@ enum class BgMode(val label: String) {
     HOURS("Couleurs de l'heure (dégradé qui suit la journée)"),
     AURORA("Aurore boréale"),
     HALO("Halos de couleur")
+}
+
+enum class Scenery(val label: String) {
+    MOUNTAINS("Montagnes"),
+    SEA("Bord de mer"),
+    CITY("Ville"),
+    NONE("Ciel seul")
 }
 
 enum class PreviewCondition(val label: String) {
@@ -133,6 +140,7 @@ data class Settings(
     val rainAlert: Boolean = false,
     val animate: Boolean = true,
     val showAlarm: Boolean = true,
+    val scenery: Scenery = Scenery.MOUNTAINS,
     val stepsColor: Int = 0,
     // Previsions
     val forecastMode: ForecastMode = ForecastMode.HOURLY,
@@ -209,6 +217,7 @@ object SettingsStore {
             rainAlert = p.getBoolean("rainAlert", d.rainAlert),
             animate = p.getBoolean("animate", d.animate),
             showAlarm = p.getBoolean("showAlarm", d.showAlarm),
+            scenery = p.enumOf("scenery", d.scenery),
             stepsColor = p.getInt("stepsColor", d.stepsColor),
             forecastMode = p.enumOf("forecastMode", d.forecastMode),
             forecastCount = p.getInt("forecastCount", d.forecastCount),
@@ -263,6 +272,7 @@ object SettingsStore {
             .putBoolean("rainAlert", s.rainAlert)
             .putBoolean("animate", s.animate)
             .putBoolean("showAlarm", s.showAlarm)
+            .putString("scenery", s.scenery.name)
             .putInt("stepsColor", s.stepsColor)
             .putString("forecastMode", s.forecastMode.name)
             .putInt("forecastCount", s.forecastCount)
