@@ -772,6 +772,13 @@ fun SettingsScreen(initialKind: WidgetKind, resumeTick: MutableIntState, openDet
                                     },
                                     if (live) Color(0xFF16A34A) else MaterialTheme.colorScheme.error
                                 )
+                                SwitchRow(
+                                    "Ignorer les faux pas",
+                                    draft.stepsFilter,
+                                    "Ne compte qu'à partir de 12 pas enchaînés : les secousses et le téléphone pris en main ne sont plus comptés. Les tout petits déplacements non plus."
+                                ) { draft = draft.copy(stepsFilter = it) }
+                                val raw = remember(tick, resumed) { Repository.stepsRaw(ctx) }
+                                if (raw >= 0) Hint("Capteur du téléphone (brut) : ${NumberFormat.getIntegerInstance(Locale.FRANCE).format(raw)} pas depuis l'allumage.")
                                 val lastRead = remember(tick, resumed) { Repository.stepsLastRead(ctx) }
                                 Hint(
                                     (if (lastRead > 0) "Dernière lecture du capteur à ${hhmm(lastRead)}. " else "") +

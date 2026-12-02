@@ -152,6 +152,7 @@ data class Settings(
     val scenery: Scenery = Scenery.MOUNTAINS,
     val clockFont: ClockFont = ClockFont.MEDIUM,
     val stepsLive: Boolean = true,
+    val stepsFilter: Boolean = true,
     val stepsColor: Int = 0,
     // Previsions
     val forecastMode: ForecastMode = ForecastMode.HOURLY,
@@ -231,6 +232,7 @@ object SettingsStore {
             scenery = p.enumOf("scenery", d.scenery),
             clockFont = p.enumOf("clockFont", d.clockFont),
             stepsLive = p.getBoolean("stepsRealtime", d.stepsLive),
+            stepsFilter = p.getBoolean("stepsFilter", d.stepsFilter),
             stepsColor = p.getInt("stepsColor", d.stepsColor),
             forecastMode = p.enumOf("forecastMode", d.forecastMode),
             forecastCount = p.getInt("forecastCount", d.forecastCount),
@@ -288,6 +290,7 @@ object SettingsStore {
             .putString("scenery", s.scenery.name)
             .putString("clockFont", s.clockFont.name)
             .putBoolean("stepsRealtime", s.stepsLive)
+            .putBoolean("stepsFilter", s.stepsFilter)
             .putInt("stepsColor", s.stepsColor)
             .putString("forecastMode", s.forecastMode.name)
             .putInt("forecastCount", s.forecastCount)

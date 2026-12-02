@@ -344,6 +344,30 @@ object Repository {
         val elapsedSec = ((now - lastTime) / 1000L).coerceAtLeast(0L)
         if (delta < 0 || delta > elapsedSec * 4 + 60) delta = 0
 
+        // Filtre des faux pas : un petit paquet isole (telephone pris en main, secousse) n'est pas compte.
+        // Les pas ne sont valides qu'a partir de 12 pas enchaines sans pause de plus de 12 secondes.
+        val e = p.edit()
+        if (delta > 0 && SettingsStore.load(ctx).stepsFilter) {
+            val gap = now - p.getLong("steps_inc_time", 0L)
+            val chained = gap <= 12_000L
+            val walking = chained && p.getBoolean("steps_walking", false)
+            var pending = if (chained) p.getInt("steps_pending", 0) else 0
+            if (walking) {
+                // marche en cours : chaque pas compte
+            } else {
+                pending += delta.toInt()
+                if (pending >= 12) {
+                    delta = pending.toLong()
+                    pending = 0
+                    e.putBoolean("steps_walking", true)
+                } else {
+                    delta = 0
+                    e.putBoolean("steps_walking", false)
+                }
+            }
+            e.putInt("steps_pending", pending).putLong("steps_inc_time", now)
+        }
+
         val steps = when {
             last < 0 -> 0
             day == today -> current + delta.toInt()
@@ -352,7 +376,7 @@ object Repository {
             now - lastTime < 8 * 3600_000L -> delta.toInt()
             else -> 0
         }
-        p.edit()
+        e
             .putLong("steps_time", now)
             .putLong("steps_boot", boot)
             .putString("steps_day", today)
@@ -403,6 +427,9 @@ object Repository {
     } catch (e: Exception) {
         null
     }
+
+    /** Valeur brute du capteur : total de pas depuis l'allumage du telephone. */
+    fun stepsRaw(ctx: Context): Long = cache(ctx).getLong("steps_last_counter", -1L)
 
     fun stepsLastRead(ctx: Context): Long = cache(ctx).getLong("steps_time", 0L)
 
