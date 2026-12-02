@@ -639,6 +639,9 @@ fun SettingsScreen(initialKind: WidgetKind, resumeTick: MutableIntState, openDet
                                 if (draft.forecastMode == ForecastMode.HOURLY) {
                                     SliderRow("Nombre de créneaux d'1 h", draft.forecastCount.toFloat(), 2f..7f, 1f) { draft = draft.copy(forecastCount = it.toInt()) }
                                 }
+                                if (draft.forecastMode == ForecastMode.DAYS5) {
+                                    Hint("Aujourd'hui et les 4 jours suivants, avec maximum et minimum.")
+                                }
                                 if (draft.forecastMode == ForecastMode.DAILY) {
                                     Hint("Semaine en cours, du lundi au dimanche. Les jours passés sont estompés.")
                                 }
@@ -1507,8 +1510,8 @@ private fun WeatherDetail(w: Weather?, s: Settings, tick: Int, refreshing: Boole
     }
 
     // ---------- 7 jours ----------
-    SectionCard("7 prochains jours") {
-        val days = remember(tick) { w.upcomingDays(7) }
+    SectionCard("Prévisions sur 5 jours") {
+        val days = remember(tick) { w.upcomingDays(5) }
         val lo = days.minOfOrNull { it.min } ?: 0.0
         val hi = (days.maxOfOrNull { it.max } ?: 1.0).coerceAtLeast(lo + 1.0)
         val todayDate = w.now().toLocalDate()

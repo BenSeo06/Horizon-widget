@@ -170,7 +170,7 @@ object WidgetRenderer {
         val mainH: Float = when (kind) {
             WidgetKind.LARGE -> heightDp - 26f - headerH -
                     (if (s.showDetails) 16f else 0f) -
-                    (if (!forecastOn) 0f else if (s.forecastMode == ForecastMode.DAILY || rainLineNeeded(s, weather)) 122f else 104f)
+                    (if (!forecastOn) 0f else if (s.forecastMode == ForecastMode.DAILY || s.forecastMode == ForecastMode.DAYS5 || rainLineNeeded(s, weather)) 122f else 104f)
             WidgetKind.MEDIUM -> heightDp - 22f - headerH - (if (forecastOn) 66f else 0f)
             WidgetKind.SMALL -> heightDp - 8f - (if (s.showDate || s.showCity) 16f else 0f)
         }
@@ -337,14 +337,18 @@ object WidgetRenderer {
         val today = weather?.now()?.toLocalDate() ?: java.time.LocalDate.now()
 
         val rainLine = large && rainLineNeeded(s, weather)
-        val slots: List<Slot> = if (s.forecastMode == ForecastMode.DAILY) {
-            // Semaine fixe : lundi -> dimanche, aujourd'hui mis en avant
-            val week = weather?.weekDays() ?: run {
+        val fiveDays = s.forecastMode == ForecastMode.DAYS5
+        val slots: List<Slot> = if (s.forecastMode == ForecastMode.DAILY || fiveDays) {
+            // 5 jours a partir d'aujourd'hui, ou semaine fixe lundi -> dimanche ; aujourd'hui mis en avant
+            val week = if (fiveDays) (0L until 5L).map { i ->
+                val d = today.plusDays(i)
+                d to weather?.days?.firstOrNull { it.date == d }
+            } else weather?.weekDays() ?: run {
                 val monday = today.with(java.time.DayOfWeek.MONDAY)
                 (0L until 7L).map { monday.plusDays(it) to null }
             }
             week.map { (date, d) ->
-                val name = date.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.FRANCE)
+                val name = if (fiveDays && date == today) "Auj." else date.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.FRANCE)
                     .replaceFirstChar { it.titlecase(Locale.FRANCE) }
                 val temp: CharSequence = if (d == null) "--°" else {
                     val max = Units.temp(d.max, s.tempUnit)

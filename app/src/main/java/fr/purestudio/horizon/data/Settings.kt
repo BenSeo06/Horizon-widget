@@ -72,12 +72,13 @@ enum class WeatherTap(val label: String) {
     HORIZON("Ouvrir la météo détaillée Horizon"),
     APP_REFRESH("Ouvrir une application Météo (+ actualiser)"),
     REFRESH("Actualiser les données uniquement"),
-    TOGGLE("Basculer heure par heure / jour par jour"),
+    TOGGLE("Basculer heure par heure / 5 jours"),
     SETTINGS("Ouvrir les réglages du widget")
 }
 
 enum class ForecastMode(val label: String) {
     HOURLY("Heure par heure"),
+    DAYS5("5 jours (à partir d'aujourd'hui)"),
     DAILY("Semaine (lundi → dimanche)"),
     HIDDEN("Masqué (pas de prévisions)")
 }
@@ -324,7 +325,7 @@ object SettingsStore {
     /** Bascule rapide heures/jours depuis le widget. */
     fun toggleForecastMode(ctx: Context) {
         val s = load(ctx)
-        val next = if (s.forecastMode == ForecastMode.HOURLY) ForecastMode.DAILY else ForecastMode.HOURLY
+        val next = if (s.forecastMode == ForecastMode.HOURLY) ForecastMode.DAYS5 else ForecastMode.HOURLY
         save(ctx, s.copy(forecastMode = next))
     }
 }
