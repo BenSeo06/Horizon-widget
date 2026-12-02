@@ -326,6 +326,16 @@ fun SettingsScreen(initialKind: WidgetKind, resumeTick: MutableIntState, openDet
         }
     }
 
+    // Chaque page s'ouvre en haut ; l'accueil retrouve sa position au retour
+    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    var homeScroll by remember { mutableStateOf(0 to 0) }
+    var shownPage by remember { mutableStateOf<Page?>(null) }
+    LaunchedEffect(page) {
+        if (shownPage == null && page != null) homeScroll = listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset
+        if (page == null) listState.scrollToItem(homeScroll.first, homeScroll.second) else listState.scrollToItem(0)
+        shownPage = page
+    }
+
     BackHandler(enabled = page != null) { page = null }
 
     Scaffold(
@@ -404,7 +414,7 @@ fun SettingsScreen(initialKind: WidgetKind, resumeTick: MutableIntState, openDet
             }
 
             // ---------- Contenu ----------
-            LazyColumn(Modifier.fillMaxSize()) {
+            LazyColumn(Modifier.fillMaxSize(), state = listState) {
                 when (page) {
                     null -> {
                         item {
