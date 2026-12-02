@@ -20,6 +20,7 @@ import androidx.work.WorkerParameters
 import fr.purestudio.horizon.data.Repository
 import fr.purestudio.horizon.data.SettingsStore
 import fr.purestudio.horizon.ui.MainActivity
+import kotlinx.coroutines.launch
 import java.util.concurrent.TimeUnit
 
 abstract class BaseWidget(private val kind: WidgetKind) : AppWidgetProvider() {
@@ -96,6 +97,12 @@ object WidgetUpdater {
             if (replace) ExistingPeriodicWorkPolicy.UPDATE else ExistingPeriodicWorkPolicy.KEEP,
             req
         )
+        // lecture du podometre toutes les 15 minutes, sans reseau
+        WorkManager.getInstance(ctx).enqueueUniquePeriodicWork(
+            "horizon_steps",
+            ExistingPeriodicWorkPolicy.KEEP,
+            PeriodicWorkRequestBuilder<StepsWorker>(15, TimeUnit.MINUTES).build()
+        )
     }
 
     fun refreshNow(ctx: Context) {
@@ -107,6 +114,19 @@ object WidgetUpdater {
 
     fun cancel(ctx: Context) {
         WorkManager.getInstance(ctx).cancelUniqueWork(PERIODIC)
+    }
+}
+
+class StepsWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, params) {
+    override suspend fun doWork(): Result {
+        try {
+            if (SettingsStore.load(applicationContext).showSteps) {
+                Repository.updateSteps(applicationContext)
+                WidgetUpdater.updateAll(applicationContext)
+            }
+        } catch (_: Exception) {
+        }
+        return Result.success()
     }
 }
 
@@ -137,7 +157,16 @@ class ActionReceiver : BroadcastReceiver() {
         when (intent.action) {
             android.app.AlarmManager.ACTION_NEXT_ALARM_CLOCK_CHANGED -> WidgetUpdater.updateAll(context)
             ACTION_REFRESH -> {
-                WidgetUpdater.updateAll(context)
+                // lecture immediate du podometre, puis meteo
+                val pending = goAsync()
+                kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Default).launch {
+                    try {
+                        Repository.updateSteps(context)
+                    } catch (_: Exception) {
+                    }
+                    WidgetUpdater.updateAll(context)
+                    pending.finish()
+                }
                 WidgetUpdater.refreshNow(context)
             }
             ACTION_TOGGLE -> {

@@ -18,6 +18,15 @@ enum class BgMode(val label: String) {
     HALO("Halos de couleur")
 }
 
+enum class ClockFont(val label: String, val family: String) {
+    MEDIUM("Standard", "sans-serif-medium"),
+    LIGHT("Léger", "sans-serif-light"),
+    THIN("Fin", "sans-serif-thin"),
+    CONDENSED("Condensé", "sans-serif-condensed"),
+    SERIF("Sérif", "serif"),
+    BLACK("Gras", "sans-serif-black")
+}
+
 enum class Scenery(val label: String) {
     MOUNTAINS("Montagnes"),
     SEA("Bord de mer"),
@@ -141,6 +150,7 @@ data class Settings(
     val animate: Boolean = true,
     val showAlarm: Boolean = true,
     val scenery: Scenery = Scenery.MOUNTAINS,
+    val clockFont: ClockFont = ClockFont.MEDIUM,
     val stepsColor: Int = 0,
     // Previsions
     val forecastMode: ForecastMode = ForecastMode.HOURLY,
@@ -218,6 +228,7 @@ object SettingsStore {
             animate = p.getBoolean("animate", d.animate),
             showAlarm = p.getBoolean("showAlarm", d.showAlarm),
             scenery = p.enumOf("scenery", d.scenery),
+            clockFont = p.enumOf("clockFont", d.clockFont),
             stepsColor = p.getInt("stepsColor", d.stepsColor),
             forecastMode = p.enumOf("forecastMode", d.forecastMode),
             forecastCount = p.getInt("forecastCount", d.forecastCount),
@@ -273,6 +284,7 @@ object SettingsStore {
             .putBoolean("animate", s.animate)
             .putBoolean("showAlarm", s.showAlarm)
             .putString("scenery", s.scenery.name)
+            .putString("clockFont", s.clockFont.name)
             .putInt("stepsColor", s.stepsColor)
             .putString("forecastMode", s.forecastMode.name)
             .putInt("forecastCount", s.forecastCount)

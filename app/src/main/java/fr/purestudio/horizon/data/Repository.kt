@@ -295,13 +295,20 @@ object Repository {
         val day = p.getString("steps_day", null)
         val last = p.getLong("steps_last_counter", -1L)
         var steps = p.getInt("steps_today", 0)
-        if (day != today || last < 0) {
-            steps = 0
-        } else {
-            val delta = if (counter >= last) counter - last else counter // redemarrage du telephone
-            steps += delta.toInt()
+        val lastTime = p.getLong("steps_time", 0L)
+        val now = System.currentTimeMillis()
+        // pas faits depuis la derniere lecture (le compteur repart de 0 au redemarrage du telephone)
+        val delta = (if (counter >= last) counter - last else counter).coerceIn(0L, 60_000L).toInt()
+        steps = when {
+            last < 0 -> 0 // toute premiere lecture : on part de zero
+            day == today -> steps + delta
+            // nouveau jour : les pas faits depuis la derniere lecture de la veille comptent pour aujourd'hui,
+            // sauf si cette lecture est trop ancienne pour savoir a quel jour ils appartiennent
+            now - lastTime < 8 * 3600_000L -> delta
+            else -> 0
         }
         p.edit()
+            .putLong("steps_time", now)
             .putString("steps_day", today)
             .putLong("steps_last_counter", counter)
             .putInt("steps_today", steps)
@@ -349,6 +356,8 @@ object Repository {
     } catch (e: Exception) {
         null
     }
+
+    fun stepsLastRead(ctx: Context): Long = cache(ctx).getLong("steps_time", 0L)
 
     fun resetSteps(ctx: Context) {
         saveHistory(ctx, LocalDate.now().toString(), 0)

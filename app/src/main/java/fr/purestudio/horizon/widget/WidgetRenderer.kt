@@ -49,6 +49,17 @@ object WidgetRenderer {
 
     private val DARK_TEXT = Color.parseColor("#1B1F27")
 
+    private val ALL_CLOCKS = listOf(R.id.clock, R.id.clock_light, R.id.clock_thin, R.id.clock_cond, R.id.clock_serif, R.id.clock_black)
+
+    private fun clockId(s: Settings): Int = when (s.clockFont) {
+        fr.purestudio.horizon.data.ClockFont.MEDIUM -> R.id.clock
+        fr.purestudio.horizon.data.ClockFont.LIGHT -> R.id.clock_light
+        fr.purestudio.horizon.data.ClockFont.THIN -> R.id.clock_thin
+        fr.purestudio.horizon.data.ClockFont.CONDENSED -> R.id.clock_cond
+        fr.purestudio.horizon.data.ClockFont.SERIF -> R.id.clock_serif
+        fr.purestudio.horizon.data.ClockFont.BLACK -> R.id.clock_black
+    }
+
     private var lastClock = 0f
     private var lastTemp = 0f
 
@@ -172,7 +183,8 @@ object WidgetRenderer {
         val tempExtra = (if (s.showMinMax) 17f else 0f) + (if (kind == WidgetKind.LARGE && s.showCondition) 15f else 0f)
         val tempSize = minOf(s.tempSize * f[3], (mainH - (if (kind == WidgetKind.SMALL) 14f else tempExtra)) / 1.2f, widthDp * 0.2f, tempCap).coerceAtLeast(14f)
         lastTemp = tempSize
-        sp(rv, R.id.clock, clockSize)
+        ALL_CLOCKS.forEach { vis(rv, it, it == clockId(s)) }
+        sp(rv, clockId(s), clockSize)
         sp(rv, R.id.date, s.dateSize * f[1])
         sp(rv, R.id.location, s.citySize * f[2])
         sp(rv, R.id.temp, tempSize)
@@ -181,7 +193,7 @@ object WidgetRenderer {
 
         // ---------- Couleurs ----------
         listOf(
-            R.id.clock, R.id.date, R.id.location, R.id.temp, R.id.minmax, R.id.condition,
+            clockId(s), R.id.date, R.id.location, R.id.temp, R.id.minmax, R.id.condition,
             R.id.details, R.id.steps, R.id.settings_btn
         ).forEach { rv.setTextColor(it, primary) }
         val emojis = IconKit.parse(s.customEmojis)
@@ -197,9 +209,9 @@ object WidgetRenderer {
         val f12 = "h:mm$sec"
         val f24 = "HH:mm$sec"
         when (s.hourFormat) {
-            HourFormat.AUTO -> { cs(rv, R.id.clock, "setFormat12Hour", f12); cs(rv, R.id.clock, "setFormat24Hour", f24) }
-            HourFormat.H24 -> { cs(rv, R.id.clock, "setFormat12Hour", f24); cs(rv, R.id.clock, "setFormat24Hour", f24) }
-            HourFormat.H12 -> { cs(rv, R.id.clock, "setFormat12Hour", f12); cs(rv, R.id.clock, "setFormat24Hour", f12) }
+            HourFormat.AUTO -> { cs(rv, clockId(s), "setFormat12Hour", f12); cs(rv, clockId(s), "setFormat24Hour", f24) }
+            HourFormat.H24 -> { cs(rv, clockId(s), "setFormat12Hour", f24); cs(rv, clockId(s), "setFormat24Hour", f24) }
+            HourFormat.H12 -> { cs(rv, clockId(s), "setFormat12Hour", f12); cs(rv, clockId(s), "setFormat24Hour", f12) }
         }
         cs(rv, R.id.date, "setFormat12Hour", s.dateFormat.pattern)
         cs(rv, R.id.date, "setFormat24Hour", s.dateFormat.pattern)
@@ -423,7 +435,7 @@ object WidgetRenderer {
             ClockTap.NONE -> null
         }
         if (clockPi != null) {
-            rv.setOnClickPendingIntent(R.id.clock, clockPi)
+            rv.setOnClickPendingIntent(clockId(s), clockPi)
             rv.setOnClickPendingIntent(R.id.date, clockPi)
         }
 

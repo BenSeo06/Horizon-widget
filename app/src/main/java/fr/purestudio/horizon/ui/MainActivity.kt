@@ -104,6 +104,8 @@ import fr.purestudio.horizon.R
 import fr.purestudio.horizon.data.BgMode
 import fr.purestudio.horizon.data.CityResult
 import fr.purestudio.horizon.data.ClockTap
+import fr.purestudio.horizon.data.ClockFont
+import fr.purestudio.horizon.data.Scenery
 import fr.purestudio.horizon.data.DateFormat
 import fr.purestudio.horizon.data.ForecastMode
 import fr.purestudio.horizon.data.HourFormat
@@ -224,11 +226,12 @@ private val TEXT_COLORS = listOf(
 
 private enum class Page(val icon: Int, val title: String) {
     DETAIL(R.drawable.ic_s_weather, "Météo détaillée"),
+    THEMES(R.drawable.ic_s_shapes, "Thèmes"),
     APPEARANCE(R.drawable.ic_s_appearance, "Apparence"),
     CONTENT(R.drawable.ic_s_layout, "Éléments affichés"),
     WEATHER(R.drawable.ic_s_chart, "Météo & prévisions"),
     CLOCK(R.drawable.ic_s_clock, "Heure & date"),
-    ICONS(R.drawable.ic_s_shapes, "Icônes"),
+    ICONS(R.drawable.ic_s_sun, "Icônes"),
     STEPS(R.drawable.ic_s_steps, "Podomètre"),
     LOCATION(R.drawable.ic_s_pin, "Localisation"),
     ACTIONS(R.drawable.ic_s_tap, "Actions au clic"),
@@ -433,6 +436,7 @@ fun SettingsScreen(initialKind: WidgetKind, resumeTick: MutableIntState, openDet
                         item {
                             MenuCard(
                                 listOf(
+                                    Page.THEMES to "${THEMES.size} styles complets, en un appui",
                                     Page.APPEARANCE to "${draft.bgMode.label.substringBefore(" (")} · opacité ${draft.opacity} %",
                                     Page.CONTENT to contentSummary(draft),
                                     Page.ICONS to draft.iconStyle.label.substringBefore(" ("),
@@ -469,17 +473,11 @@ fun SettingsScreen(initialKind: WidgetKind, resumeTick: MutableIntState, openDet
                         Column { WeatherDetail(weather, draft, tick + resumed, refreshing) { doRefresh() } }
                     }
 
+                    // ================= THEMES =================
+                    Page.THEMES -> item { ThemeGrid(draft) { draft = it } }
+
                     // ================= APPARENCE =================
                     Page.APPEARANCE -> {
-                        item {
-                            SectionCard("Thèmes en un geste", "Un appui règle le fond, la transparence et les icônes.") {
-                                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    THEMES.forEach { (name, apply) ->
-                                        FilterChip(selected = false, onClick = { draft = apply(draft) }, label = { Text(name) })
-                                    }
-                                }
-                            }
-                        }
                         item {
                             SectionCard("Animations") {
                                 SwitchRow(
@@ -517,7 +515,7 @@ fun SettingsScreen(initialKind: WidgetKind, resumeTick: MutableIntState, openDet
                                     Label("Tester une condition dans l'aperçu :")
                                     ChipRow(PreviewCondition.entries, previewCond, { it.label }) { previewCond = it }
                                     Label("Décor :")
-                                    ChipRow(fr.purestudio.horizon.data.Scenery.entries, draft.scenery, { it.label }) { draft = draft.copy(scenery = it) }
+                                    ChipRow(Scenery.entries, draft.scenery, { it.label }) { draft = draft.copy(scenery = it) }
                                     Hint("Le ciel, les couleurs et les effets suivent toujours la météo réelle et l'heure du jour ou de la nuit.")
                                 }
                             }
@@ -693,6 +691,8 @@ fun SettingsScreen(initialKind: WidgetKind, resumeTick: MutableIntState, openDet
                                         HourFormat.H12 -> "12 heures (${now.format(DateTimeFormatter.ofPattern("h:mm a", Locale.US))})"
                                     }
                                 }) { draft = draft.copy(hourFormat = it) }
+                                Label("Police de l'heure")
+                                ChipRow(ClockFont.entries, draft.clockFont, { it.label }) { draft = draft.copy(clockFont = it) }
                                 SwitchRow("Afficher les secondes", draft.showSeconds, "Consomme un peu plus de batterie") { draft = draft.copy(showSeconds = it) }
                             }
                         }
@@ -743,6 +743,18 @@ fun SettingsScreen(initialKind: WidgetKind, resumeTick: MutableIntState, openDet
                                 )
                             }
                             if (hasSensor && hasPerm) {
+                                val lastRead = remember(tick, resumed) { Repository.stepsLastRead(ctx) }
+                                Hint(
+                                    (if (lastRead > 0) "Dernière lecture du capteur à ${hhmm(lastRead)}. " else "") +
+                                            "Le compteur est relevé environ toutes les 15 minutes et à chaque appui dessus ; entre deux relevés, le chiffre affiché est en retard."
+                                )
+                                TonalButton("Relever maintenant", Modifier) {
+                                    scope.launch {
+                                        Repository.updateSteps(ctx)
+                                        WidgetUpdater.updateAll(ctx)
+                                        tick++
+                                    }
+                                }
                                 val hist = remember(tick, resumed) { Repository.stepsHistory(ctx) }
                                 Label("7 derniers jours")
                                 StepsChart(hist)
@@ -977,16 +989,80 @@ fun SettingsScreen(initialKind: WidgetKind, resumeTick: MutableIntState, openDet
     }
 }
 
-private val THEMES: List<Pair<String, (Settings) -> Settings>> = listOf(
-    "Ciel réel" to { s -> s.copy(bgMode = BgMode.DYNAMIC, opacity = 100, autoTextColor = true, iconStyle = IconStyle.COLOR) },
-    "Verre" to { s -> s.copy(bgMode = BgMode.GLASS, opacity = 80, autoTextColor = true, iconStyle = IconStyle.COLOR) },
-    "AMOLED" to { s -> s.copy(bgMode = BgMode.AMOLED, opacity = 100, autoTextColor = true, iconStyle = IconStyle.MONO) },
-    "Minimal clair" to { s -> s.copy(bgMode = BgMode.LIGHT, opacity = 100, autoTextColor = true, iconStyle = IconStyle.MONO) },
-    "Transparent" to { s -> s.copy(bgMode = BgMode.DARK, opacity = 0, autoTextColor = true, iconStyle = IconStyle.COLOR) },
-    "Pure" to { s -> s.copy(bgMode = BgMode.ORANGE, opacity = 100, autoTextColor = true, iconStyle = IconStyle.MONO) },
-    "Material You" to { s -> s.copy(bgMode = BgMode.MATERIAL_YOU, opacity = 100, autoTextColor = true, iconStyle = IconStyle.COLOR) },
-    "Trait fin" to { s -> s.copy(bgMode = BgMode.DYNAMIC, opacity = 100, autoTextColor = true, iconStyle = IconStyle.LINE) }
+private class Theme(val name: String, val tagline: String, val apply: (Settings) -> Settings)
+
+private fun base(s: Settings) = s.copy(opacity = 100, autoTextColor = true, stepsColor = 0, cornerRadius = 28)
+
+private val THEMES: List<Theme> = listOf(
+    Theme("Horizon", "Ciel réel et montagnes") { s -> base(s).copy(bgMode = BgMode.DYNAMIC, scenery = Scenery.MOUNTAINS, clockFont = ClockFont.MEDIUM, iconStyle = IconStyle.COLOR) },
+    Theme("Riviera", "Bord de mer, heure légère") { s -> base(s).copy(bgMode = BgMode.DYNAMIC, scenery = Scenery.SEA, clockFont = ClockFont.LIGHT, iconStyle = IconStyle.COLOR) },
+    Theme("Métropole", "Ville, heure condensée") { s -> base(s).copy(bgMode = BgMode.DYNAMIC, scenery = Scenery.CITY, clockFont = ClockFont.CONDENSED, iconStyle = IconStyle.MONO) },
+    Theme("Éditorial", "Ciel seul, heure en sérif") { s -> base(s).copy(bgMode = BgMode.DYNAMIC, scenery = Scenery.NONE, clockFont = ClockFont.SERIF, iconStyle = IconStyle.LINE) },
+    Theme("Minuit", "Noir profond, trait fin") { s -> base(s).copy(bgMode = BgMode.AMOLED, clockFont = ClockFont.THIN, iconStyle = IconStyle.LINE, cornerRadius = 22) },
+    Theme("Néon", "Noir et cyan") { s -> base(s).copy(bgMode = BgMode.AMOLED, clockFont = ClockFont.CONDENSED, iconStyle = IconStyle.LINE, autoTextColor = false, textColor = 0xFF5AE1FF.toInt(), stepsColor = 0xFFF472B6.toInt()) },
+    Theme("Papier", "Clair, sérif, sobre") { s -> base(s).copy(bgMode = BgMode.LIGHT, clockFont = ClockFont.SERIF, iconStyle = IconStyle.LINE, cornerRadius = 18) },
+    Theme("Verre", "Translucide sur le fond d'écran") { s -> base(s).copy(bgMode = BgMode.GLASS, opacity = 80, clockFont = ClockFont.LIGHT, iconStyle = IconStyle.COLOR) },
+    Theme("Affiche", "Heure en gras, orange Pure") { s -> base(s).copy(bgMode = BgMode.ORANGE, clockFont = ClockFont.BLACK, iconStyle = IconStyle.MONO) },
+    Theme("Material You", "Couleurs du téléphone") { s -> base(s).copy(bgMode = BgMode.MATERIAL_YOU, clockFont = ClockFont.MEDIUM, iconStyle = IconStyle.MONO) },
+    Theme("Invisible", "Texte seul, sans fond") { s -> base(s).copy(bgMode = BgMode.DARK, opacity = 0, clockFont = ClockFont.MEDIUM, iconStyle = IconStyle.COLOR) }
 )
+
+@Composable
+private fun ThemeGrid(current: Settings, onPick: (Settings) -> Unit) {
+    val ctx = LocalContext.current
+    Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Hint("Un thème règle d'un coup le fond, le décor, la police de l'heure et les icônes. Tout reste modifiable ensuite. Les thèmes « ciel réel » suivent la météo et l'heure.")
+        THEMES.chunked(2).forEach { pair ->
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                pair.forEach { th ->
+                    val t = remember(th) { th.apply(Settings()) }
+                    val sel = current.bgMode == t.bgMode && current.clockFont == t.clockFont && current.iconStyle == t.iconStyle &&
+                            current.scenery == t.scenery && current.opacity == t.opacity && current.autoTextColor == t.autoTextColor
+                    val colors = BackgroundRenderer.swatch(ctx, t.bgMode).map { Color(it) }
+                    val transparent = t.opacity == 0
+                    val ink = when {
+                        !t.autoTextColor -> Color(t.textColor)
+                        t.bgMode == BgMode.LIGHT -> Color(0xFF1B1F27)
+                        else -> Color.White
+                    }
+                    Column(
+                        Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(22.dp))
+                            .border(
+                                if (sel) 2.dp else 1.dp,
+                                if (sel) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+                                RoundedCornerShape(22.dp)
+                            )
+                            .background(MaterialTheme.colorScheme.surface)
+                            .clickable { onPick(th.apply(current)) }
+                            .padding(10.dp)
+                    ) {
+                        Box(
+                            Modifier
+                                .fillMaxWidth()
+                                .height(74.dp)
+                                .clip(RoundedCornerShape(t.cornerRadius.coerceAtMost(20).dp))
+                                .background(
+                                    if (transparent) Brush.linearGradient(listOf(Color(0xFF9DB4D6), Color(0xFF51668C)))
+                                    else Brush.verticalGradient(colors)
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                "22:30", color = ink, fontSize = 30.sp,
+                                fontFamily = androidx.compose.ui.text.font.FontFamily(android.graphics.Typeface.create(t.clockFont.family, android.graphics.Typeface.NORMAL))
+                            )
+                        }
+                        Text(th.name, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 8.dp, start = 2.dp))
+                        Text(th.tagline, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 2.dp))
+                    }
+                }
+                if (pair.size == 1) Spacer(Modifier.weight(1f))
+            }
+        }
+    }
+}
 
 private fun contentSummary(s: Settings): String {
     val on = listOfNotNull(
