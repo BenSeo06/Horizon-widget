@@ -135,6 +135,7 @@ class ActionReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {
         when (intent.action) {
+            android.app.AlarmManager.ACTION_NEXT_ALARM_CLOCK_CHANGED -> WidgetUpdater.updateAll(context)
             ACTION_REFRESH -> {
                 WidgetUpdater.updateAll(context)
                 WidgetUpdater.refreshNow(context)

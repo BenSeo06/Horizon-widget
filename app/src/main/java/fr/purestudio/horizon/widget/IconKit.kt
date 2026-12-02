@@ -103,18 +103,27 @@ object IconKit {
         return bmp
     }
 
-    /** Lune dessinee selon sa phase reelle (hemisphere nord). */
+    /** Lune realiste (relief, mers, halo) dessinee selon sa phase reelle (hemisphere nord). */
     fun moonBitmap(ctx: Context, sizeDp: Int, phase: Double): Bitmap {
-        val px = (sizeDp * ctx.resources.displayMetrics.density).toInt().coerceAtLeast(8)
+        val px = (sizeDp * ctx.resources.displayMetrics.density).toInt().coerceAtLeast(12)
         val bmp = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bmp)
         val paint = Paint(Paint.ANTI_ALIAS_FLAG)
         val c = px / 2f
-        val r = px * 0.40f
-        // face sombre
-        paint.color = android.graphics.Color.argb(70, 255, 255, 255)
+        val r = px * 0.36f
+        fun G(a: Int, r: Int, g: Int, b: Int): Int = android.graphics.Color.argb(a, r, g, b)
+        // halo doux
+        paint.shader = android.graphics.RadialGradient(
+            c, c, px * 0.5f,
+            intArrayOf(G(70, 255, 244, 214), G(28, 255, 244, 214), G(0, 255, 244, 214)),
+            floatArrayOf(0.6f, 0.8f, 1f), android.graphics.Shader.TileMode.CLAMP
+        )
+        canvas.drawCircle(c, c, px * 0.5f, paint)
+        paint.shader = null
+        // face sombre (lumiere cendree)
+        paint.color = G(95, 120, 132, 160)
         canvas.drawCircle(c, c, r, paint)
-        // face eclairee
+        // contour de la partie eclairee
         val waxing = phase < 0.5
         val k = kotlin.math.cos(2 * Math.PI * phase).toFloat() // 1 = nouvelle, -1 = pleine
         val oval = android.graphics.RectF(c - r, c - r, c + r, c + r)
@@ -127,13 +136,30 @@ object IconKit {
         }
         val lit = android.graphics.Path()
         lit.op(half, ellipse, if (k > 0) android.graphics.Path.Op.DIFFERENCE else android.graphics.Path.Op.UNION)
-        paint.color = android.graphics.Color.parseColor("#FFD15C")
-        canvas.drawPath(lit, paint)
-        // lisere
-        paint.style = Paint.Style.STROKE
-        paint.strokeWidth = px * 0.02f
-        paint.color = android.graphics.Color.argb(120, 255, 220, 140)
+        canvas.save()
+        canvas.clipPath(lit)
+        // surface : clair au centre, plus sombre vers le bord
+        paint.shader = android.graphics.RadialGradient(
+            c - r * 0.25f, c - r * 0.3f, r * 1.5f,
+            intArrayOf(G(255, 250, 246, 232), G(255, 232, 224, 200), G(255, 190, 180, 152)),
+            floatArrayOf(0f, 0.6f, 1f), android.graphics.Shader.TileMode.CLAMP
+        )
         canvas.drawCircle(c, c, r, paint)
+        paint.shader = null
+        // mers lunaires
+        paint.color = G(58, 96, 92, 84)
+        val seas = arrayOf(
+            floatArrayOf(-0.32f, -0.34f, 0.30f, 0.24f), floatArrayOf(0.12f, -0.42f, 0.22f, 0.18f),
+            floatArrayOf(0.34f, -0.10f, 0.24f, 0.28f), floatArrayOf(-0.42f, 0.10f, 0.20f, 0.26f),
+            floatArrayOf(-0.05f, 0.05f, 0.18f, 0.14f), floatArrayOf(0.18f, 0.40f, 0.26f, 0.16f)
+        )
+        for (m in seas) canvas.drawOval(c + (m[0] - m[2]) * r, c + (m[1] - m[3]) * r, c + (m[0] + m[2]) * r, c + (m[1] + m[3]) * r, paint)
+        // petits crateres clairs
+        paint.color = G(70, 255, 255, 255)
+        for (m in arrayOf(floatArrayOf(-0.1f, 0.62f, 0.07f), floatArrayOf(0.5f, 0.3f, 0.05f), floatArrayOf(-0.55f, -0.2f, 0.045f))) {
+            canvas.drawCircle(c + m[0] * r, c + m[1] * r, m[2] * r, paint)
+        }
+        canvas.restore()
         return bmp
     }
 
@@ -144,7 +170,7 @@ object IconKit {
         val key = WeatherCodes.key(code, isDay)
         when (s.iconStyle) {
             IconStyle.COLOR -> {
-                if (key == "moon" && s.realMoon && sizeDp >= 30) {
+                if (key == "moon" && s.realMoon) {
                     rv.setImageViewBitmap(viewId, moonBitmap(ctx, sizeDp, fr.purestudio.horizon.data.Insights.moonPhase()))
                 } else {
                     rv.setImageViewResource(viewId, WeatherCodes.iconForKey(key))

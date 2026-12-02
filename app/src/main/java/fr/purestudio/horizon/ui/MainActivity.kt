@@ -585,6 +585,7 @@ fun SettingsScreen(initialKind: WidgetKind, resumeTick: MutableIntState, openDet
                     Page.CONTENT -> item {
                         SectionCard("Ce que montre le widget", "Activez ou masquez chaque élément.") {
                             SwitchRow("Date", draft.showDate) { draft = draft.copy(showDate = it) }
+                            SwitchRow("Alarme programmée", draft.showAlarm, "Une cloche et l'heure de la prochaine alarme, à côté de la date") { draft = draft.copy(showAlarm = it) }
                             SwitchRow("Nom de la ville", draft.showCity) { draft = draft.copy(showCity = it) }
                             SwitchRow("Min / max du jour", draft.showMinMax) { draft = draft.copy(showMinMax = it) }
                             SwitchRow("Condition (Ensoleillé…)", draft.showCondition, "Widget 4×3") { draft = draft.copy(showCondition = it) }

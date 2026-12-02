@@ -35,7 +35,9 @@ data class Scene(
     val lightText: Boolean = true,
     val isDay: Boolean = false,
     val sunPos: Pair<Float, Float>? = null,
-    val clouds: Boolean = false
+    val clouds: Boolean = false,
+    val aurora: Boolean = false,
+    val halo: Boolean = false
 )
 
 object BackgroundRenderer {
@@ -51,6 +53,8 @@ object BackgroundRenderer {
     val STORM = intArrayOf(c("#151223"), c("#2A2342"), c("#463B63"))
     val FOG = intArrayOf(c("#5F6A7A"), c("#8C97A5"), c("#BCC4CE"))
     val TWILIGHT = intArrayOf(c("#26306E"), c("#B9557C"), c("#F5A05A"))
+    val AURORA_SKY = intArrayOf(c("#040A18"), c("#08182B"), c("#0C2633"))
+    val HALO_SKY = intArrayOf(c("#0A0F1F"), c("#0E1430"), c("#12183A"))
     val DARK = intArrayOf(c("#1E1F24"), c("#17181C"), c("#111215"))
     val LIGHT = intArrayOf(c("#FFFFFF"), c("#F7F8FA"), c("#EEF1F5"))
     val AMOLED = intArrayOf(Color.BLACK, Color.BLACK, Color.BLACK)
@@ -75,6 +79,9 @@ object BackgroundRenderer {
         BgMode.SUNSET -> TWILIGHT
         BgMode.ORANGE -> ORANGE
         BgMode.MATERIAL_YOU -> materialYou(ctx)
+        BgMode.HOURS -> intArrayOf(DAY_CLEAR[1], TWILIGHT[1], NIGHT_CLEAR[1])
+        BgMode.AURORA -> intArrayOf(AURORA_SKY[0], Color.rgb(60, 200, 150), AURORA_SKY[2])
+        BgMode.HALO -> intArrayOf(Color.rgb(59, 108, 255), Color.rgb(138, 77, 255), HALO_SKY[2])
     }
 
     fun resolve(ctx: Context, s: Settings, w: Weather?, preview: PreviewCondition = PreviewCondition.CURRENT): Scene {
@@ -88,6 +95,14 @@ object BackgroundRenderer {
             BgMode.ORANGE -> Scene(ORANGE)
             BgMode.MATERIAL_YOU -> Scene(materialYou(ctx), mountains = true)
             BgMode.DYNAMIC -> dynamicScene(w, preview)
+            BgMode.HOURS -> {
+                // meme ciel que l'heure reelle, sans decor ni meteo
+                val clearW = if (w == null) null else w.copy(code = 0, hours = w.hours.map { it.copy(code = 0) })
+                val clear = dynamicScene(clearW, PreviewCondition.CURRENT)
+                clear.copy(mountains = false, clouds = false, stars = clear.stars / 2)
+            }
+            BgMode.AURORA -> Scene(AURORA_SKY, stars = 45, mountains = true, aurora = true)
+            BgMode.HALO -> Scene(HALO_SKY, halo = true)
         }
     }
 
@@ -138,7 +153,7 @@ object BackgroundRenderer {
      * Retourne null s'il n'y a rien a animer.
      */
     fun renderFx(ctx: Context, scene: Scene, s: Settings, widthDp: Int, heightDp: Int, frame: Int): Bitmap? {
-        if (!(scene.stars > 0 || scene.rain || scene.snow || scene.clouds || scene.lightning)) return null
+        if (!(scene.stars > 0 || scene.rain || scene.snow || scene.clouds || scene.lightning || scene.aurora || scene.halo)) return null
         if (s.opacity <= 0) return null
         val density = ctx.resources.displayMetrics.density
         var w = max(1f, widthDp * density)
@@ -157,6 +172,9 @@ object BackgroundRenderer {
         val paint = Paint(Paint.ANTI_ALIAS_FLAG)
         val rnd = Random(7)
         val t = frame / 3f
+
+        if (scene.halo) drawHalo(canvas, paint, bw, bh, t)
+        if (scene.aurora) drawAurora(canvas, paint, bw, bh, t)
 
         if (scene.clouds) {
             val drift = t * bw * 0.06f
@@ -293,6 +311,9 @@ object BackgroundRenderer {
             paint.shader = null
         }
 
+        if (scene.halo && !animated) drawHalo(canvas, paint, bw, bh, 0f)
+        if (scene.aurora && !animated) drawAurora(canvas, paint, bw, bh, 0f)
+
         if (scene.stars > 0 && !animated) {
             val count = (scene.stars * (bw * bh) / (900f * 600f)).toInt().coerceIn(6, 140)
             repeat(count) {
@@ -373,6 +394,54 @@ object BackgroundRenderer {
         val inset = paint.strokeWidth / 2
         canvas.drawRoundRect(RectF(inset, inset, bw - inset, bh - inset), radius, radius, paint)
         return bmp
+    }
+
+    /** Voiles d'aurore : trois rideaux verticaux qui ondulent lentement. */
+    private fun drawAurora(canvas: Canvas, paint: Paint, bw: Int, bh: Int, t: Float) {
+        val cols = intArrayOf(Color.rgb(90, 255, 170), Color.rgb(80, 210, 255), Color.rgb(170, 120, 255))
+        val step = (bw / 160f).coerceAtLeast(2f)
+        val tau = (2 * Math.PI).toFloat()
+        for (b in 0 until 3) {
+            var x = 0f
+            while (x < bw) {
+                val u = x / bw
+                val wave = kotlin.math.sin(tau * (u * (1.2f + b * 0.5f) + t + b * 0.33f))
+                val y0 = bh * (0.05f + 0.07f * b) + bh * 0.06f * wave
+                val h = bh * (0.28f + 0.09f * kotlin.math.sin(tau * (u * 2.3f + b * 0.2f - t)))
+                val a = (34 + 26 * kotlin.math.sin(tau * (u * 3.1f + t + b * 0.5f))).toInt().coerceIn(6, 70)
+                val col = cols[b]
+                paint.shader = LinearGradient(
+                    x, y0, x, y0 + h,
+                    intArrayOf(Color.argb(0, 0, 0, 0), Color.argb(a, Color.red(col), Color.green(col), Color.blue(col)), Color.argb(0, 0, 0, 0)),
+                    floatArrayOf(0f, 0.35f, 1f), Shader.TileMode.CLAMP
+                )
+                canvas.drawRect(x, y0, x + step + 0.5f, y0 + h, paint)
+                x += step
+            }
+        }
+        paint.shader = null
+    }
+
+    /** Halos : trois taches de lumiere diffuses qui derivent tres lentement. */
+    private fun drawHalo(canvas: Canvas, paint: Paint, bw: Int, bh: Int, t: Float) {
+        val xs = floatArrayOf(0.2f, 0.8f, 0.55f)
+        val ys = floatArrayOf(0.25f, 0.35f, 0.95f)
+        val cols = intArrayOf(Color.rgb(59, 108, 255), Color.rgb(138, 77, 255), Color.rgb(228, 106, 46))
+        val alphas = intArrayOf(105, 85, 60)
+        val tau = (2 * Math.PI).toFloat()
+        val r = max(bw, bh) * 0.55f
+        for (i in 0 until 3) {
+            val cx = bw * (xs[i] + 0.07f * kotlin.math.cos(tau * (t + i / 3f)))
+            val cy = bh * (ys[i] + 0.10f * kotlin.math.sin(tau * (t + i / 3f)))
+            val col = cols[i]
+            paint.shader = RadialGradient(
+                cx, cy, r,
+                Color.argb(alphas[i], Color.red(col), Color.green(col), Color.blue(col)),
+                Color.argb(0, Color.red(col), Color.green(col), Color.blue(col)), Shader.TileMode.CLAMP
+            )
+            canvas.drawRect(0f, 0f, bw.toFloat(), bh.toFloat(), paint)
+        }
+        paint.shader = null
     }
 
     private fun drawSparkle(canvas: Canvas, paint: Paint, x: Float, y: Float, r: Float, color: Int) {

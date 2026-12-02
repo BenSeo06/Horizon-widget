@@ -12,7 +12,10 @@ enum class BgMode(val label: String) {
     NIGHT("Nuit étoilée (fixe)"),
     SUNSET("Coucher de soleil (fixe)"),
     ORANGE("Orange Pure"),
-    MATERIAL_YOU("Material You (couleurs du téléphone)")
+    MATERIAL_YOU("Material You (couleurs du téléphone)"),
+    HOURS("Couleurs de l'heure (dégradé qui suit la journée)"),
+    AURORA("Aurore boréale"),
+    HALO("Halos de couleur")
 }
 
 enum class PreviewCondition(val label: String) {
@@ -129,6 +132,7 @@ data class Settings(
     val showPrecip: Boolean = true,
     val rainAlert: Boolean = false,
     val animate: Boolean = true,
+    val showAlarm: Boolean = true,
     val stepsColor: Int = 0,
     // Previsions
     val forecastMode: ForecastMode = ForecastMode.HOURLY,
@@ -204,6 +208,7 @@ object SettingsStore {
             showPrecip = p.getBoolean("showPrecip", d.showPrecip),
             rainAlert = p.getBoolean("rainAlert", d.rainAlert),
             animate = p.getBoolean("animate", d.animate),
+            showAlarm = p.getBoolean("showAlarm", d.showAlarm),
             stepsColor = p.getInt("stepsColor", d.stepsColor),
             forecastMode = p.enumOf("forecastMode", d.forecastMode),
             forecastCount = p.getInt("forecastCount", d.forecastCount),
@@ -257,6 +262,7 @@ object SettingsStore {
             .putBoolean("showPrecip", s.showPrecip)
             .putBoolean("rainAlert", s.rainAlert)
             .putBoolean("animate", s.animate)
+            .putBoolean("showAlarm", s.showAlarm)
             .putInt("stepsColor", s.stepsColor)
             .putString("forecastMode", s.forecastMode.name)
             .putInt("forecastCount", s.forecastCount)

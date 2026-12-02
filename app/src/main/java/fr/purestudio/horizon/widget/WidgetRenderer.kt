@@ -213,6 +213,18 @@ object WidgetRenderer {
         rv.setTextViewText(R.id.location, Repository.locationName(ctx, s))
         vis(rv, R.id.settings_btn, s.showSettingsShortcut)
 
+        // ---------- Alarme programmee ----------
+        val alarm = if (s.showAlarm) Repository.nextAlarm(ctx) else null
+        vis(rv, R.id.alarm_box, alarm != null)
+        if (alarm != null) {
+            val aSize = s.dateSize * f[1] * 0.95f
+            rv.setImageViewBitmap(R.id.alarm_icon, IconKit.tintedBitmap(ctx, R.drawable.ic_alarm, (aSize * 1.05f).toInt().coerceAtLeast(10), primary))
+            vis(rv, R.id.alarm_text, kind != WidgetKind.MEDIUM)
+            rv.setTextViewText(R.id.alarm_text, alarm)
+            rv.setTextColor(R.id.alarm_text, primary)
+            sp(rv, R.id.alarm_text, aSize)
+        }
+
         // ---------- Meteo ----------
         val forced = preview != PreviewCondition.CURRENT
         val isDay = when {
@@ -429,6 +441,7 @@ object WidgetRenderer {
         rv.setOnClickPendingIntent(R.id.steps_box, refreshPi)
         rv.setOnClickPendingIntent(R.id.location, refreshPi)
         rv.setOnClickPendingIntent(R.id.settings_btn, settingsPi)
+        rv.setOnClickPendingIntent(R.id.alarm_box, activityPi(ctx, Intent(AlarmClock.ACTION_SHOW_ALARMS), base + 8))
     }
 
     // ---------- Utilitaires ----------
