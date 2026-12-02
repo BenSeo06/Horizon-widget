@@ -303,22 +303,58 @@ object Repository {
     fun applyCounter(ctx: Context, counter: Long): Int {
         val p = cache(ctx)
         val today = LocalDate.now().toString()
+        val now = System.currentTimeMillis()
+
+        // Correctif unique : les versions precedentes pouvaient gonfler le total du jour
+        if (!p.getBoolean("steps_fix_2", false)) {
+            p.edit()
+                .putBoolean("steps_fix_2", true)
+                .putString("steps_day", today)
+                .putInt("steps_today", 0)
+                .putLong("steps_last_counter", counter)
+                .putLong("steps_time", now)
+                .putLong("steps_boot", now - android.os.SystemClock.elapsedRealtime())
+                .apply()
+            saveHistory(ctx, today, 0)
+            return 0
+        }
+
         val day = p.getString("steps_day", null)
         val last = p.getLong("steps_last_counter", -1L)
         val lastTime = p.getLong("steps_time", 0L)
-        val now = System.currentTimeMillis()
-        // pas faits depuis la derniere lecture (le compteur repart de 0 au redemarrage du telephone)
-        val delta = (if (counter >= last) counter - last else counter).coerceIn(0L, 60_000L).toInt()
+        val current = if (day == today) p.getInt("steps_today", 0) else 0
+
+        // Le compteur du capteur ne repart de zero qu'au redemarrage du telephone :
+        // on le detecte par l'heure de demarrage, jamais par une simple valeur plus petite.
+        val boot = now - android.os.SystemClock.elapsedRealtime()
+        val storedBoot = p.getLong("steps_boot", boot)
+        val rebooted = kotlin.math.abs(boot - storedBoot) > 120_000L
+
+        if (!rebooted && last >= 0 && counter < last) {
+            // valeur ancienne ou arrivee dans le desordre : on l'ignore
+            return current
+        }
+
+        var delta = when {
+            last < 0 -> 0L
+            rebooted -> counter
+            else -> counter - last
+        }
+        // garde-fou : personne ne fait plus de 4 pas par seconde
+        val elapsedSec = ((now - lastTime) / 1000L).coerceAtLeast(0L)
+        if (delta < 0 || delta > elapsedSec * 4 + 60) delta = 0
+
         val steps = when {
-            last < 0 -> 0 // toute premiere lecture : on part de zero
-            day == today -> p.getInt("steps_today", 0) + delta
+            last < 0 -> 0
+            day == today -> current + delta.toInt()
             // nouveau jour : les pas faits depuis la derniere lecture de la veille comptent pour aujourd'hui,
             // sauf si cette lecture est trop ancienne pour savoir a quel jour ils appartiennent
-            now - lastTime < 8 * 3600_000L -> delta
+            now - lastTime < 8 * 3600_000L -> delta.toInt()
             else -> 0
         }
         p.edit()
             .putLong("steps_time", now)
+            .putLong("steps_boot", boot)
             .putString("steps_day", today)
             .putLong("steps_last_counter", counter)
             .putInt("steps_today", steps)
