@@ -270,7 +270,7 @@ object Repository {
     private suspend fun readStepCounter(ctx: Context): Float? {
         val sm = ctx.getSystemService(Context.SENSOR_SERVICE) as? SensorManager ?: return null
         val sensor = sm.getDefaultSensor(Sensor.TYPE_STEP_COUNTER) ?: return null
-        return withTimeoutOrNull(5_000) {
+        return withTimeoutOrNull(8_000) {
             suspendCancellableCoroutine<Float?> { cont ->
                 val listener = object : SensorEventListener {
                     override fun onSensorChanged(event: SensorEvent) {
@@ -281,7 +281,12 @@ object Repository {
                     override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
                 }
                 cont.invokeOnCancellation { sm.unregisterListener(listener) }
-                val ok = sm.registerListener(listener, sensor, SensorManager.SENSOR_DELAY_NORMAL)
+                val ok = sm.registerListener(listener, sensor, SensorManager.SENSOR_DELAY_FASTEST, 0)
+                // force le capteur a livrer tout de suite sa derniere valeur, meme telephone immobile
+                try {
+                    sm.flush(listener)
+                } catch (_: Exception) {
+                }
                 if (!ok && cont.isActive) cont.resume(null)
             }
         }

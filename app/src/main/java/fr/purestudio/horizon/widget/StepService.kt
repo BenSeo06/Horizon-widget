@@ -37,6 +37,7 @@ class StepService : Service(), SensorEventListener {
 
     override fun onCreate() {
         super.onCreate()
+        running = true
         try {
             val n = notification(Repository.stepsToday(this) ?: 0)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
@@ -51,6 +52,7 @@ class StepService : Service(), SensorEventListener {
                 return
             }
             sm.registerListener(this, sensor, SensorManager.SENSOR_DELAY_UI, 0)
+            sm.flush(this)
         } catch (t: Throwable) {
             android.util.Log.w("Horizon", "Podometre temps reel indisponible", t)
             stopSelf()
@@ -60,6 +62,7 @@ class StepService : Service(), SensorEventListener {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int = START_STICKY
 
     override fun onDestroy() {
+        running = false
         try {
             (getSystemService(Context.SENSOR_SERVICE) as SensorManager).unregisterListener(this)
         } catch (_: Exception) {
@@ -109,6 +112,10 @@ class StepService : Service(), SensorEventListener {
     companion object {
         private const val CHANNEL = "steps_live"
         private const val ID = 4244
+
+        @Volatile
+        var running = false
+            private set
 
         /** Demarre ou arrete le service selon les reglages. */
         fun sync(ctx: Context, s: Settings = SettingsStore.load(ctx)) {

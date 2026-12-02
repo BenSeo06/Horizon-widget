@@ -758,11 +758,20 @@ fun SettingsScreen(initialKind: WidgetKind, resumeTick: MutableIntState, openDet
                                 SwitchRow(
                                     "Temps réel",
                                     draft.stepsLive,
-                                    "Le compteur du widget avance à chaque pas. Affiche une notification permanente discrète et consomme un peu plus de batterie. Appuyez sur « Appliquer au widget » pour l'activer."
+                                    "Recommandé. Le compteur du widget avance à chaque pas. Affiche une notification permanente discrète et consomme un peu plus de batterie."
                                 ) {
                                     draft = draft.copy(stepsLive = it)
                                     if (it && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                                 }
+                                val live = remember(tick, resumed) { fr.purestudio.horizon.widget.StepService.running }
+                                Hint(
+                                    when {
+                                        live -> "Temps réel : actif"
+                                        draft.stepsLive -> "Temps réel : pas encore démarré — appuyez sur « Appliquer au widget »"
+                                        else -> "Temps réel désactivé : le widget n'est mis à jour que de temps en temps, et certains téléphones bloquent ces relevés en arrière-plan"
+                                    },
+                                    if (live) Color(0xFF16A34A) else MaterialTheme.colorScheme.error
+                                )
                                 val lastRead = remember(tick, resumed) { Repository.stepsLastRead(ctx) }
                                 Hint(
                                     (if (lastRead > 0) "Dernière lecture du capteur à ${hhmm(lastRead)}. " else "") +
