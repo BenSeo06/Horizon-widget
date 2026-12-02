@@ -844,6 +844,14 @@ fun SettingsScreen(initialKind: WidgetKind, resumeTick: MutableIntState, openDet
                         item {
                             SectionCard("Appui sur l'heure ou la date") {
                                 RadioGroup(ClockTap.entries, draft.clockTap, { it.label }) { draft = draft.copy(clockTap = it) }
+                                if (draft.clockTap == ClockTap.AUTO) {
+                                    val det = remember { fr.purestudio.horizon.widget.ClockApps.detect(ctx) }
+                                    Hint(
+                                        if (det != null) "Horloge détectée : ${appLabel(ctx, det)}"
+                                        else "Aucune application Horloge reconnue : choisissez-la avec « Ouvrir une application choisie »",
+                                        if (det != null) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error
+                                    )
+                                }
                                 if (draft.clockTap == ClockTap.APP) {
                                     Hint("Application : " + if (draft.clockApp.isBlank()) "aucune (Horloge système)" else appLabel(ctx, draft.clockApp))
                                     TonalButton("Choisir l'application") { picker = "clock" }

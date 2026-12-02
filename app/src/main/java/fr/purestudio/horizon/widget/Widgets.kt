@@ -205,6 +205,48 @@ class TapActivity : Activity() {
     }
 }
 
+object ClockApps {
+    private val KNOWN = listOf(
+        "com.google.android.deskclock",
+        "com.android.deskclock",
+        "com.coloros.alarmclock",
+        "com.oplus.alarmclock",
+        "com.oneplus.deskclock",
+        "com.sec.android.app.clockpackage",
+        "com.huawei.deskclock",
+        "com.hihonor.deskclock",
+        "com.android.alarmclock",
+        "com.motorola.timeweatherwidget",
+        "com.asus.deskclock",
+        "com.vivo.alarmclock",
+        "com.transsion.deskclock",
+        "com.nothing.deskclock"
+    )
+
+    /** Paquet de l'application Horloge du telephone, si on la trouve. */
+    fun detect(ctx: Context): String? {
+        val pm = ctx.packageManager
+        KNOWN.firstOrNull { pm.getLaunchIntentForPackage(it) != null }?.let { return it }
+        // sinon : l'application qui sait afficher les alarmes
+        return try {
+            Intent(android.provider.AlarmClock.ACTION_SHOW_ALARMS).resolveActivity(pm)?.packageName
+                ?.takeIf { it != "android" && pm.getLaunchIntentForPackage(it) != null }
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    /** Intention fiable pour ouvrir l'horloge : l'application elle-meme, puis les alarmes, puis les reglages de date. */
+    fun launchIntent(ctx: Context, chosen: String = ""): Intent {
+        val pm = ctx.packageManager
+        if (chosen.isNotBlank()) pm.getLaunchIntentForPackage(chosen)?.let { return it }
+        detect(ctx)?.let { pkg -> pm.getLaunchIntentForPackage(pkg)?.let { return it } }
+        val alarms = Intent(android.provider.AlarmClock.ACTION_SHOW_ALARMS)
+        if (try { alarms.resolveActivity(pm) != null } catch (e: Exception) { false }) return alarms
+        return Intent(android.provider.Settings.ACTION_DATE_SETTINGS)
+    }
+}
+
 object WeatherApps {
     private val KNOWN = listOf(
         "com.miui.weather2",

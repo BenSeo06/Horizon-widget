@@ -426,11 +426,8 @@ object WidgetRenderer {
         val settingsPi = activityPi(ctx, Intent(ctx, MainActivity::class.java), base + 1)
 
         val clockPi: PendingIntent? = when (s.clockTap) {
-            ClockTap.AUTO -> activityPi(ctx, Intent(AlarmClock.ACTION_SHOW_ALARMS), base + 2)
-            ClockTap.APP -> {
-                val launch = if (s.clockApp.isNotBlank()) ctx.packageManager.getLaunchIntentForPackage(s.clockApp) else null
-                activityPi(ctx, launch ?: Intent(AlarmClock.ACTION_SHOW_ALARMS), base + 2)
-            }
+            ClockTap.AUTO -> activityPi(ctx, ClockApps.launchIntent(ctx), base + 2)
+            ClockTap.APP -> activityPi(ctx, ClockApps.launchIntent(ctx, s.clockApp), base + 9)
             ClockTap.SETTINGS -> settingsPi
             ClockTap.NONE -> null
         }
@@ -453,7 +450,7 @@ object WidgetRenderer {
         rv.setOnClickPendingIntent(R.id.steps_box, refreshPi)
         rv.setOnClickPendingIntent(R.id.location, refreshPi)
         rv.setOnClickPendingIntent(R.id.settings_btn, settingsPi)
-        rv.setOnClickPendingIntent(R.id.alarm_box, activityPi(ctx, Intent(AlarmClock.ACTION_SHOW_ALARMS), base + 8))
+        rv.setOnClickPendingIntent(R.id.alarm_box, activityPi(ctx, ClockApps.launchIntent(ctx), base + 8))
     }
 
     // ---------- Utilitaires ----------
